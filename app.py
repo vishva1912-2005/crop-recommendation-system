@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v5
+Flask Web Application - v7 (Brevo HTTPS OTP + professional UI)
 Features: Register (mobile + email OTP)/Login/Forgot-password email OTP/Logout,
 per-user History, permanent database
 (Neon PostgreSQL via DATABASE_URL, SQLite fallback locally),
@@ -14,10 +14,9 @@ import json
 import os
 import re
 import secrets
-import smtplib
-import ssl
+import urllib.error
+import urllib.request
 from datetime import date, datetime, timedelta, timezone
-from email.message import EmailMessage
 from functools import wraps
 
 import joblib
@@ -146,29 +145,36 @@ def send_otp_email(user, code, purpose="verify"):
         # Local test only. Never set OTP_DEBUG on Render/production.
         print(f"DEBUG OTP ({purpose}) for {user.email}: {code}", flush=True)
         return
-    smtp_user = os.environ.get("SMTP_USER", "").strip()
-    smtp_pass = os.environ.get("SMTP_PASS", "").strip()
-    if not smtp_user or not smtp_pass:
-        raise RuntimeError("SMTP not configured")
-    host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
-    port = int(os.environ.get("SMTP_PORT", "587"))
-    sender = os.environ.get("SMTP_FROM", smtp_user)
-    msg = EmailMessage()
+    # Brevo HTTPS API (port 443) - Render Free blocks SMTP ports 25/465/587.
+    api_key = os.environ.get("BREVO_API_KEY", "").strip()
+    sender_email = os.environ.get("BREVO_SENDER_EMAIL", "").strip()
+    sender_name = os.environ.get("BREVO_SENDER_NAME", "Smart Crop AI").strip() or "Smart Crop AI"
+    if not api_key or not sender_email:
+        raise RuntimeError("Brevo not configured: set BREVO_API_KEY and BREVO_SENDER_EMAIL")
     is_reset = purpose == "reset"
-    msg["Subject"] = ("Reset your Crop Recommendation password" if is_reset
-                      else "Your Crop Recommendation OTP")
-    msg["From"] = sender
-    msg["To"] = user.email
+    subject = ("Reset your Crop Recommendation password" if is_reset
+               else "Your Crop Recommendation OTP")
     action = "password reset OTP" if is_reset else "email verification OTP"
-    msg.set_content(
-        f"Vanakkam {user.name},\n\nYour {action} is {code}. "
-        "It is valid for 10 minutes. Do not share this OTP with anyone.\n\n"
-        "AI-Based Crop Recommendation System")
-    with smtplib.SMTP(host, port, timeout=20) as server:
-        server.starttls(context=ssl.create_default_context())
-        server.login(smtp_user, smtp_pass)
-        server.send_message(msg)
-
+    text = (f"Vanakkam {user.name},\n\nYour {action} is {code}. "
+            "It is valid for 10 minutes. Do not share this OTP with anyone.\n\n"
+            "AI-Based Crop Recommendation System")
+    payload = json.dumps({
+        "sender": {"name": sender_name, "email": sender_email},
+        "to": [{"email": user.email, "name": user.name}],
+        "subject": subject,
+        "textContent": text,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email", data=payload, method="POST",
+        headers={"api-key": api_key, "Content-Type": "application/json",
+                 "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            if resp.status not in (200, 201):
+                raise RuntimeError(f"Brevo email failed: HTTP {resp.status}")
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "ignore")[:300]
+        raise RuntimeError(f"Brevo email failed: HTTP {e.code} {detail}") from e
 
 def create_and_send_otp(user, purpose="verify"):
     OtpCode.query.filter_by(user_id=user.id, purpose=purpose, used=False).update(
@@ -441,9 +447,9 @@ def register():
                 app.logger.exception("OTP email failed")
                 return render_template("auth.html", mode="verify", lang=lang, t=TEXT[lang],
                                        error=("Account created, but OTP email could not be sent. "
-                                              "Check SMTP settings, then Resend OTP."
+                                              "Check Brevo email settings, then Resend OTP."
                                               if lang == "en" else
-                                              "கணக்கு உருவாக்கப்பட்டது, ஆனால் OTP மின்னஞ்சல் அனுப்ப முடியவில்லை. SMTP அமைப்பைச் சரிபார்த்து மீண்டும் அனுப்புங்கள்."),
+                                              "கணக்கு உருவாக்கப்பட்டது, ஆனால் OTP மின்னஞ்சல் அனுப்ப முடியவில்லை. Brevo மின்னஞ்சல் அமைப்பைச் சரிபார்த்து மீண்டும் அனுப்புங்கள்."),
                                        user=None, email=user.email)
             return redirect(url_for("verify_otp", lang=lang))
     return render_template("auth.html", mode="register", lang=lang, t=TEXT[lang],
@@ -501,8 +507,8 @@ def resend_otp():
         create_and_send_otp(user)
     except Exception:
         app.logger.exception("OTP resend failed")
-        error = ("OTP email could not be sent. Check SMTP settings." if lang == "en"
-                 else "OTP மின்னஞ்சல் அனுப்ப முடியவில்லை. SMTP அமைப்பைச் சரிபார்க்கவும்.")
+        error = ("OTP email could not be sent. Check Brevo email settings." if lang == "en"
+                 else "OTP மின்னஞ்சல் அனுப்ப முடியவில்லை. Brevo அமைப்பைச் சரிபார்க்கவும்.")
     return render_template("auth.html", mode="verify", lang=lang, t=TEXT[lang],
                            error=error, user=None, email=user.email)
 

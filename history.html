@@ -1,52 +1,82 @@
 <!DOCTYPE html>
 <html lang="{{ lang }}">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ t.history_title }}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#14532d">
+<title>{{ t.history_title }} · {{ t.title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-    <header class="header">
-        <div class="lang-toggle">
-            <a href="/history?lang=en" class="{% if lang == 'en' %}active{% endif %}">English</a>
-            <a href="/history?lang=ta" class="{% if lang == 'ta' %}active{% endif %}">தமிழ்</a>
-        </div>
-        <div class="header-icon">🌾</div>
-        <h1>{{ t.title }}</h1>
-        <p class="subtitle">{{ t.subtitle }}</p>
-        <nav class="user-nav">
-            <span>{{ t.welcome }}, {{ user.name }}</span>
-            <a href="/?lang={{ lang }}">{{ t.home }}</a>
-            <a href="/history?lang={{ lang }}">{{ t.history }}</a>
-            <a href="/logout?lang={{ lang }}">{{ t.logout }}</a>
-        </nav>
-    </header>
-    <main class="container">
-        <section class="card">
-            <h2>{{ t.history_title }}</h2>
-            {% if not rows %}
-                <p class="hint">{{ t.history_empty }}</p>
-            {% else %}
-            <table class="sample-table">
-                <thead><tr>
-                    <th>{{ t.date }}</th><th>{{ t.inputs }}</th>
-                    <th>{{ t.best }}</th><th>{{ t.top3 }}</th>
-                </tr></thead>
-                <tbody>
-                {% for r in rows %}
-                    <tr>
-                        <td>{{ r.created_at.strftime('%Y-%m-%d %H:%M') if r.created_at else '' }}</td>
-                        <td>{{ r.n }}-{{ r.p }}-{{ r.k }}, {{ r.temperature }}°C, {{ r.humidity }}%, pH {{ r.ph }}, {{ r.rainfall }}mm</td>
-                        <td><strong>{{ r.best_crop }}</strong> ({{ r.best_confidence }}%)</td>
-                        <td>{% for item in r.top3 %}{{ item.crop }} {{ item.confidence }}%{% if not loop.last %} · {% endif %}{% endfor %}</td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-            {% endif %}
-        </section>
-    </main>
-    <footer class="footer"><p>{{ t.footer }}</p></footer>
+<header class="topbar">
+  <a class="brand" href="/?lang={{ lang }}" aria-label="{{ t.title }}">
+    <span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 21c0-6 1-11 7-16-1 8-3 13-7 16Zm0 0c0-5-1-9-6-12 1 6 2 10 6 12Z" fill="currentColor"/><path d="M12 21v-8" stroke="#14532d" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+    <span class="brand-text"><strong>Smart Crop AI</strong><small>Jeppiaar Engineering College</small></span>
+  </a>
+  <div class="top-actions">
+    <nav class="user-nav" aria-label="Main">
+      <span class="welcome-chip">👋 {{ t.welcome }}, {{ user.name }}</span>
+      <a href="/?lang={{ lang }}">🏠 {{ t.home }}</a>
+      <a class="active" href="/history?lang={{ lang }}">🕘 {{ t.history }}</a>
+      <a href="/logout?lang={{ lang }}">🚪 {{ t.logout }}</a>
+    </nav>
+    <nav class="lang-toggle" aria-label="Language">
+      <a href="/history?lang=en" class="{% if lang == 'en' %}active{% endif %}">English</a>
+      <a href="/history?lang=ta" class="{% if lang == 'ta' %}active{% endif %}">தமிழ்</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero hero-compact">
+  <div class="hero-inner">
+    <p class="eyebrow">🕘 {{ t.history }}</p>
+    <h1>{{ t.history_title }}</h1>
+    <p class="hero-sub">{{ t.title }} · {{ t.subtitle }}</p>
+    <div class="stat-chips"><span><strong>{{ rows|length }}</strong> saved</span><span><strong>22</strong> crops</span><span><strong>99.55%</strong> accuracy</span></div>
+  </div>
+</section>
+
+<main class="container">
+  <section class="card">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🕘</span>
+      <div><h2>{{ t.history_title }}</h2><p>{{ t.welcome }}, {{ user.name }}</p></div>
+      <a class="btn btn-small head-action" href="/?lang={{ lang }}">🌱 {{ t.home }}</a>
+    </div>
+
+    {% if not rows %}
+    <div class="empty-state">
+      <div aria-hidden="true">🌱</div>
+      <p>{{ t.history_empty }}</p>
+      <a class="btn" href="/?lang={{ lang }}">🏠 {{ t.home }}</a>
+    </div>
+    {% else %}
+    <div class="table-wrap">
+      <table class="sample-table history-table">
+        <thead><tr><th>{{ t.date }}</th><th>{{ t.inputs }}</th><th>{{ t.best }}</th><th>{{ t.top3 }}</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+          <tr>
+            <td class="nowrap">{{ r.created_at.strftime('%Y-%m-%d %H:%M') if r.created_at else '' }}</td>
+            <td><span class="input-pill">N {{ r.n }}</span><span class="input-pill">P {{ r.p }}</span><span class="input-pill">K {{ r.k }}</span><br>
+              <small>🌡️ {{ r.temperature }}°C · 💧 {{ r.humidity }}% · 🧪 pH {{ r.ph }} · 🌧️ {{ r.rainfall }}mm</small></td>
+            <td><strong class="best-name">{{ r.best_crop }}</strong><br><span class="confidence-pill">{{ r.best_confidence }}%</span>
+              <div class="bar-bg bar-mini"><div class="bar-fill" style="width: {{ r.best_confidence }}%"></div></div></td>
+            <td>{% for item in r.top3 %}<span class="top3-pill">#{{ loop.index }} {{ item.crop }} · {{ item.confidence }}%</span>{% endfor %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+</main>
+
+<footer class="footer">
+  <p><strong>{{ t.title }}</strong></p>
+  <p>Antony Salmer A · Abijith B · Meedhun S · Vishva V</p>
+  <p>Supervisor: Dr. K. Ashiq Irphan, HOD AI&amp;DS — Jeppiaar Engineering College</p>
+  <p>{{ t.footer }}</p>
+</footer>
 </body>
 </html>
