@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI-Based Crop Recommendation System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="header">
+        <div class="header-icon">🌾</div>
+        <h1>AI-Based Crop Recommendation System</h1>
+        <p class="subtitle">Using Machine Learning</p>
+        <p class="team">AD3811 Project Work | Batch B01 | Antony Salmer A · Abijith B · Meedhun S · Vishva V</p>
+        <p class="team">Supervisor: Dr. K. Ashiq Irphan, HOD AI&amp;DS — Jeppiaar Engineering College</p>
+    </header>
+
+    <main class="container">
+        <section class="card">
+            <h2>🌱 Soil &amp; Weather Details Podunga</h2>
+            <p class="hint">Ungaloda nilathoda soil nutrients + weather values podunga. System Top 3 suitable crops confidence %-oda recommend pannum.</p>
+
+            {% if error %}
+            <div class="error">⚠️ {{ error }}</div>
+            {% endif %}
+
+            <form action="/predict" method="post" class="form-grid">
+                {% set placeholders = {'N': 'e.g. 90', 'P': 'e.g. 42', 'K': 'e.g. 43', 'temperature': 'e.g. 20.9', 'humidity': 'e.g. 82', 'ph': 'e.g. 6.5', 'rainfall': 'e.g. 203'} %}
+                {% for field, label, minimum, maximum, unit in fields %}
+                <div class="form-group">
+                    <label for="{{ field }}">{{ label }}{% if unit %} ({{ unit }}){% endif %}</label>
+                    <input type="number" step="any" id="{{ field }}" name="{{ field }}"
+                           min="{{ minimum }}" max="{{ maximum }}"
+                           placeholder="{{ placeholders[field] }}"
+                           value="{{ form_values[field] if form_values else '' }}" required>
+                    <small>Range: {{ minimum }} – {{ maximum }} {{ unit }}</small>
+                </div>
+                {% endfor %}
+                <button type="submit" class="btn">🔍 Recommend Crop</button>
+            </form>
+        </section>
+
+        {% if result %}
+        <section class="card result-card">
+            <h2>✅ Recommended Crop: <span class="best-crop">{{ result.best_crop }}</span></h2>
+
+            <h3>Top 3 Crop Recommendations</h3>
+            {% for item in result.top3 %}
+            <div class="crop-row">
+                <div class="crop-info">
+                    <span class="rank">{{ loop.index }}</span>
+                    <span class="crop-name">{{ item.crop }}</span>
+                    <span class="confidence">{{ item.confidence }}%</span>
+                </div>
+                <div class="bar-bg">
+                    <div class="bar-fill" style="width: {{ item.confidence }}%"></div>
+                </div>
+            </div>
+            {% endfor %}
+
+            <h3>🧪 Fertilizer Suggestion (NPK Level Based)</h3>
+            <ul class="fertilizer-list">
+                {% for tip in result.fertilizer %}
+                <li>{{ tip }}</li>
+                {% endfor %}
+            </ul>
+            <p class="note">Note: Idhu oru general advisory dhaan. Final decision-ku soil test report + agriculture officer advice follow pannunga.</p>
+        </section>
+        {% endif %}
+
+        <section class="card">
+            <h2>🧪 Sample Test Values (Try Panni Paarunga)</h2>
+            <table class="sample-table">
+                <thead>
+                    <tr><th>Crop</th><th>N</th><th>P</th><th>K</th><th>Temp (°C)</th><th>Humidity (%)</th><th>pH</th><th>Rainfall (mm)</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>🌾 Rice</td><td>90</td><td>42</td><td>43</td><td>20.9</td><td>82</td><td>6.5</td><td>203</td></tr>
+                    <tr><td>🍌 Banana</td><td>100</td><td>82</td><td>50</td><td>27.4</td><td>80</td><td>6.0</td><td>105</td></tr>
+                    <tr><td>☁️ Cotton</td><td>118</td><td>46</td><td>20</td><td>24.0</td><td>80</td><td>6.9</td><td>80</td></tr>
+                    <tr><td>🥥 Coconut</td><td>22</td><td>17</td><td>31</td><td>27.4</td><td>95</td><td>5.9</td><td>176</td></tr>
+                </tbody>
+            </table>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>Dataset: 2,200 records · 22 crops · 7 features · Random Forest Accuracy: 99.55%</p>
+    </footer>
+</body>
+</html>
