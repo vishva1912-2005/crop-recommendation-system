@@ -1,7 +1,7 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v3
-Features: Register/Login/Logout, per-user History, permanent database
+Flask Web Application - v4
+Features: Register (mobile + email OTP)/Login/Logout, per-user History, permanent database
 (Neon PostgreSQL via DATABASE_URL, SQLite fallback locally),
 Tamil/English toggle, crop details card, PDF report download,
 Top-3 recommendations with confidence, NPK fertilizer suggestion.
@@ -11,7 +11,12 @@ Demo account (panel demo): demo@demo.com / demo1234
 import io
 import json
 import os
-from datetime import date, datetime, timezone
+import re
+import secrets
+import smtplib
+import ssl
+from datetime import date, datetime, timedelta, timezone
+from email.message import EmailMessage
 from functools import wraps
 
 import joblib
@@ -51,9 +56,22 @@ class User(db.Model):
     name = db.Column(db.String(120), nullable=False)
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
+    mobile = db.Column(db.String(15), nullable=True, index=True)
+    is_verified = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     predictions = db.relationship("Prediction", backref="user", lazy=True,
                                   cascade="all, delete-orphan")
+
+
+class OtpCode(db.Model):
+    __tablename__ = "otp_codes"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    code_hash = db.Column(db.String(255), nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    attempts = db.Column(db.Integer, default=0, nullable=False)
+    used = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
 
 class Prediction(db.Model):
@@ -79,10 +97,74 @@ class Prediction(db.Model):
 def init_db():
     with app.app_context():
         db.create_all()
-        if not User.query.filter_by(email="demo@demo.com").first():
-            db.session.add(User(name="Demo Farmer", email="demo@demo.com",
+        # Migration-safe additive columns for existing Neon v3 users table.
+        from sqlalchemy import inspect, text
+        cols = {c["name"] for c in inspect(db.engine).get_columns("users")}
+        with db.engine.begin() as conn:
+            if "mobile" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN mobile VARCHAR(15)"))
+            if "is_verified" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN is_verified BOOLEAN DEFAULT FALSE"))
+                # v3 users registered before OTP existed; keep them able to login.
+                conn.execute(text("UPDATE users SET is_verified = TRUE"))
+        demo = User.query.filter_by(email="demo@demo.com").first()
+        if not demo:
+            db.session.add(User(name="Demo Farmer", email="demo@demo.com", mobile="9999999999",
+                                is_verified=True,
                                 password_hash=generate_password_hash("demo1234")))
-            db.session.commit()
+        else:
+            demo.is_verified = True
+            if not demo.mobile:
+                demo.mobile = "9999999999"
+        db.session.commit()
+
+
+MOBILE_RE = re.compile(r"^[6-9]\d{9}$")
+
+
+def normalize_mobile(raw):
+    digits = re.sub(r"\D", "", raw or "")
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    return digits
+
+
+def send_otp_email(user, code):
+    if os.environ.get("OTP_DEBUG") == "1":
+        # Local test only. Never set OTP_DEBUG on Render/production.
+        print(f"DEBUG OTP for {user.email}: {code}", flush=True)
+        return
+    smtp_user = os.environ.get("SMTP_USER", "").strip()
+    smtp_pass = os.environ.get("SMTP_PASS", "").strip()
+    if not smtp_user or not smtp_pass:
+        raise RuntimeError("SMTP not configured")
+    host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
+    port = int(os.environ.get("SMTP_PORT", "587"))
+    sender = os.environ.get("SMTP_FROM", smtp_user)
+    msg = EmailMessage()
+    msg["Subject"] = "Your Crop Recommendation OTP"
+    msg["From"] = sender
+    msg["To"] = user.email
+    msg.set_content(
+        f"Vanakkam {user.name},\n\nYour OTP is {code}. "
+        "It is valid for 10 minutes. Do not share this OTP with anyone.\n\n"
+        "AI-Based Crop Recommendation System")
+    with smtplib.SMTP(host, port, timeout=20) as server:
+        server.starttls(context=ssl.create_default_context())
+        server.login(smtp_user, smtp_pass)
+        server.send_message(msg)
+
+
+def create_and_send_otp(user):
+    OtpCode.query.filter_by(user_id=user.id, used=False).update({"used": True})
+    code = f"{secrets.randbelow(10000):04d}"
+    db.session.add(OtpCode(
+        user_id=user.id, code_hash=generate_password_hash(code),
+        expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=10)))
+    db.session.commit()
+    send_otp_email(user, code)
 
 
 init_db()
@@ -141,6 +223,9 @@ TEXT = {
         "login_title": "🔐 Farmer Login", "register_title": "📝 Create Account",
         "no_account": "New user?", "have_account": "Already have an account?",
         "demo_hint": "Panel demo: demo@demo.com / demo1234",
+        "mobile": "Mobile Number (10-digit)", "otp": "Email OTP (4-digit)",
+        "verify_title": "✉️ Verify Email OTP", "verify": "Verify OTP",
+        "resend": "Resend OTP", "otp_sent": "OTP sent to your email. It is valid for 10 minutes.",
         "history_title": "🕘 My Recommendation History",
         "history_empty": "No recommendations yet. Try one from the Home page!",
         "date": "Date", "inputs": "Inputs (N-P-K, Temp, Humidity, pH, Rainfall)",
@@ -170,6 +255,9 @@ TEXT = {
         "login_title": "🔐 விவசாயி உள்நுழைவு", "register_title": "📝 கணக்கை உருவாக்கு",
         "no_account": "புதிய பயனரா?", "have_account": "ஏற்கனவே கணக்கு உள்ளதா?",
         "demo_hint": "Panel demo: demo@demo.com / demo1234",
+        "mobile": "கைபேசி எண் (10 இலக்கம்)", "otp": "மின்னஞ்சல் OTP (4 இலக்கம்)",
+        "verify_title": "✉️ மின்னஞ்சல் OTP சரிபார்ப்பு", "verify": "OTP சரிபார்",
+        "resend": "OTP மீண்டும் அனுப்பு", "otp_sent": "OTP உங்கள் மின்னஞ்சலுக்கு அனுப்பப்பட்டது. 10 நிமிடங்கள் செல்லுபடியாகும்.",
         "history_title": "🕘 என் பரிந்துரை வரலாறு",
         "history_empty": "இன்னும் பரிந்துரைகள் இல்லை. முகப்பு பக்கத்தில் முயற்சி செய்யுங்கள்!",
         "date": "தேதி", "inputs": "உள்ளீடுகள் (N-P-K, வெப்பநிலை, ஈரப்பதம், pH, மழை)",
@@ -289,24 +377,106 @@ def register():
     error = None
     if request.method == "POST":
         name = (request.form.get("name") or "").strip()
+        mobile = normalize_mobile(request.form.get("mobile"))
         email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
+        existing = User.query.filter_by(email=email).first()
         if not name or "@" not in email or len(password) < 6:
             error = ("Name, correct email, and password (minimum 6 characters) required."
                      if lang == "en" else
                      "பெயர், சரியான மின்னஞ்சல், கடவுச்சொல் (குறைந்தது 6 எழுத்துகள்) தேவை.")
-        elif User.query.filter_by(email=email).first():
+        elif not MOBILE_RE.match(mobile):
+            error = ("Enter a valid 10-digit Indian mobile number starting with 6-9."
+                     if lang == "en" else
+                     "6-9 இல் தொடங்கும் சரியான 10 இலக்க இந்திய கைபேசி எண்ணை உள்ளிடுங்கள்.")
+        elif existing and existing.is_verified:
             error = ("This email is already registered. Please login." if lang == "en"
                      else "இந்த மின்னஞ்சல் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. உள்நுழையுங்கள்.")
+        elif User.query.filter_by(mobile=mobile).first() and not (
+                existing and existing.mobile == mobile):
+            error = ("This mobile number is already registered." if lang == "en"
+                     else "இந்த கைபேசி எண் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது.")
         else:
-            user = User(name=name, email=email,
-                        password_hash=generate_password_hash(password))
-            db.session.add(user)
+            if existing:  # unverified: update details and resend OTP
+                user = existing
+                user.name, user.mobile = name, mobile
+                user.password_hash = generate_password_hash(password)
+            else:
+                user = User(name=name, email=email, mobile=mobile, is_verified=False,
+                            password_hash=generate_password_hash(password))
+                db.session.add(user)
+            db.session.commit()
+            session["pending_user_id"] = user.id
+            try:
+                create_and_send_otp(user)
+            except Exception:
+                app.logger.exception("OTP email failed")
+                return render_template("auth.html", mode="verify", lang=lang, t=TEXT[lang],
+                                       error=("Account created, but OTP email could not be sent. "
+                                              "Check SMTP settings, then Resend OTP."
+                                              if lang == "en" else
+                                              "கணக்கு உருவாக்கப்பட்டது, ஆனால் OTP மின்னஞ்சல் அனுப்ப முடியவில்லை. SMTP அமைப்பைச் சரிபார்த்து மீண்டும் அனுப்புங்கள்."),
+                                       user=None, email=user.email)
+            return redirect(url_for("verify_otp", lang=lang))
+    return render_template("auth.html", mode="register", lang=lang, t=TEXT[lang],
+                           error=error, user=None, email="")
+
+
+@app.route("/verify-otp", methods=["GET", "POST"])
+def verify_otp():
+    lang = get_lang(request.form if request.method == "POST" else request.args)
+    user = db.session.get(User, session.get("pending_user_id") or 0)
+    if not user:
+        return redirect(url_for("register", lang=lang))
+    if user.is_verified:
+        session["user_id"] = user.id
+        session.pop("pending_user_id", None)
+        return redirect(url_for("home", lang=lang))
+    error = None
+    if request.method == "POST":
+        code = re.sub(r"\D", "", request.form.get("otp") or "")
+        record = (OtpCode.query.filter_by(user_id=user.id, used=False)
+                  .order_by(OtpCode.created_at.desc()).first())
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        if not record or record.expires_at < now:
+            error = ("OTP expired. Please resend OTP." if lang == "en"
+                     else "OTP காலாவதியானது. மீண்டும் அனுப்புங்கள்.")
+        elif record.attempts >= 5:
+            record.used = True
+            db.session.commit()
+            error = ("Too many wrong attempts. Please resend OTP." if lang == "en"
+                     else "பல தவறான முயற்சிகள். OTP மீண்டும் அனுப்புங்கள்.")
+        elif len(code) != 4 or not check_password_hash(record.code_hash, code):
+            record.attempts += 1
+            db.session.commit()
+            error = ("Wrong OTP. Please check your email and try again." if lang == "en"
+                     else "தவறான OTP. மின்னஞ்சலைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.")
+        else:
+            record.used = True
+            user.is_verified = True
             db.session.commit()
             session["user_id"] = user.id
+            session.pop("pending_user_id", None)
             return redirect(url_for("home", lang=lang))
-    return render_template("auth.html", mode="register", lang=lang, t=TEXT[lang],
-                           error=error, user=None)
+    return render_template("auth.html", mode="verify", lang=lang, t=TEXT[lang],
+                           error=error, user=None, email=user.email)
+
+
+@app.route("/resend-otp", methods=["POST"])
+def resend_otp():
+    lang = get_lang(request.form)
+    user = db.session.get(User, session.get("pending_user_id") or 0)
+    if not user:
+        return redirect(url_for("register", lang=lang))
+    error = None
+    try:
+        create_and_send_otp(user)
+    except Exception:
+        app.logger.exception("OTP resend failed")
+        error = ("OTP email could not be sent. Check SMTP settings." if lang == "en"
+                 else "OTP மின்னஞ்சல் அனுப்ப முடியவில்லை. SMTP அமைப்பைச் சரிபார்க்கவும்.")
+    return render_template("auth.html", mode="verify", lang=lang, t=TEXT[lang],
+                           error=error, user=None, email=user.email)
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -317,6 +487,13 @@ def login():
         email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
         user = User.query.filter_by(email=email).first()
+        if user and check_password_hash(user.password_hash, password) and not user.is_verified:
+            session["pending_user_id"] = user.id
+            try:
+                create_and_send_otp(user)
+            except Exception:
+                app.logger.exception("OTP email failed on login")
+            return redirect(url_for("verify_otp", lang=lang))
         if user and check_password_hash(user.password_hash, password):
             session["user_id"] = user.id
             nxt = request.args.get("next") or ""
@@ -326,7 +503,7 @@ def login():
         error = ("Wrong email or password." if lang == "en"
                  else "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறு.")
     return render_template("auth.html", mode="login", lang=lang, t=TEXT[lang],
-                           error=error, user=None)
+                           error=error, user=None, email="")
 
 
 @app.route("/logout")
