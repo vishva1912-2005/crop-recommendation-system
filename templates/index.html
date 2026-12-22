@@ -1,105 +1,155 @@
 <!DOCTYPE html>
 <html lang="{{ lang }}">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ t.title }}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#14532d">
+<title>{{ t.title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-    <header class="header">
-        <div class="lang-toggle">
-            <a href="/?lang=en" class="{% if lang == 'en' %}active{% endif %}">English</a>
-            <a href="/?lang=ta" class="{% if lang == 'ta' %}active{% endif %}">தமிழ்</a>
+<header class="topbar">
+  <a class="brand" href="/?lang={{ lang }}" aria-label="{{ t.title }}">
+    <span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 21c0-6 1-11 7-16-1 8-3 13-7 16Zm0 0c0-5-1-9-6-12 1 6 2 10 6 12Z" fill="currentColor"/><path d="M12 21v-8" stroke="#14532d" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+    <span class="brand-text"><strong>Smart Crop AI</strong><small>Jeppiaar Engineering College</small></span>
+  </a>
+  <div class="top-actions">
+    {% if user %}
+    <nav class="user-nav" aria-label="Main">
+      <span class="welcome-chip">👋 {{ t.welcome }}, {{ user.name }}</span>
+      <a class="active" href="/?lang={{ lang }}">🏠 {{ t.home }}</a>
+      <a href="/history?lang={{ lang }}">🕘 {{ t.history }}</a>
+      <a href="/logout?lang={{ lang }}">🚪 {{ t.logout }}</a>
+    </nav>
+    {% endif %}
+    <nav class="lang-toggle" aria-label="Language">
+      <a href="/?lang=en" class="{% if lang == 'en' %}active{% endif %}">English</a>
+      <a href="/?lang=ta" class="{% if lang == 'ta' %}active{% endif %}">தமிழ்</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="hero-inner">
+    <p class="eyebrow">🌾 AD3811 Project Work · Batch B01</p>
+    <h1>{{ t.title }}</h1>
+    <p class="hero-sub">{{ t.subtitle }}</p>
+    <div class="stat-chips" aria-label="Project highlights">
+      <span><strong>2,200</strong> records</span>
+      <span><strong>22</strong> crops</span>
+      <span><strong>7</strong> soil &amp; weather features</span>
+      <span><strong>99.55%</strong> accuracy</span>
+    </div>
+  </div>
+</section>
+
+<main class="container">
+  <section class="card form-card">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🌱</span>
+      <div><h2>{{ t.form_title }}</h2><p>{{ t.hint }}</p></div>
+    </div>
+    {% if error %}<div class="toast toast-error" role="alert">⚠️ {{ error }}</div>{% endif %}
+
+    {% set placeholders = {'N':'e.g. 90','P':'e.g. 42','K':'e.g. 43','temperature':'e.g. 20.9','humidity':'e.g. 82','ph':'e.g. 6.5','rainfall':'e.g. 203'} %}
+    {% set icons = {'N':'🟢','P':'🟠','K':'🟣','temperature':'🌡️','humidity':'💧','ph':'🧪','rainfall':'🌧️'} %}
+    <form action="/predict" method="post" class="form-grid" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      {% for field, label_en, label_ta, minimum, maximum, unit in fields %}
+      <div class="form-group">
+        <label for="{{ field }}">{{ icons[field] }} {{ label_ta if lang == 'ta' else label_en }}{% if unit %} <span class="unit">({{ unit }})</span>{% endif %}</label>
+        <div class="input-wrap"><span aria-hidden="true">{{ icons[field] }}</span>
+          <input type="number" step="any" id="{{ field }}" name="{{ field }}" min="{{ minimum }}" max="{{ maximum }}" placeholder="{{ placeholders[field] }}" value="{{ form_values[field] if form_values and form_values[field] is defined else '' }}" required>
         </div>
-        <div class="header-icon">🌾</div>
-        <h1>{{ t.title }}</h1>
-        <p class="subtitle">{{ t.subtitle }}</p>
-        <p class="team">AD3811 Project Work | Batch B01 | Antony Salmer A · Abijith B · Meedhun S · Vishva V</p>
-        <p class="team">Supervisor: Dr. K. Ashiq Irphan, HOD AI&amp;DS — Jeppiaar Engineering College</p>
-    </header>
+        <small>{{ t.range }}: {{ minimum }} – {{ maximum }} {{ unit }}</small>
+      </div>
+      {% endfor %}
+      <button type="submit" class="btn btn-large form-submit" data-loading-text="🌱">🌾 {{ t.button }}</button>
+    </form>
+  </section>
 
-    <main class="container">
-        <section class="card">
-            <h2>{{ t.form_title }}</h2>
-            <p class="hint">{{ t.hint }}</p>
-            {% if error %}<div class="error">⚠️ {{ error }}</div>{% endif %}
+  {% if result %}
+  <section class="card result-card" id="result">
+    <div class="result-hero">
+      <div class="result-emoji" aria-hidden="true">{{ result.best.emoji }}</div>
+      <div>
+        <p class="eyebrow eyebrow-dark">🏆 {{ t.recommended }}</p>
+        <h2>{{ result.best_crop }}{% if result.best.tamil %} <span>({{ result.best.tamil }})</span>{% endif %}</h2>
+        <p class="result-confidence">{{ result.top3[0].confidence }}% confidence</p>
+        <div class="bar-bg bar-large" role="img" aria-label="{{ result.best_crop }} {{ result.top3[0].confidence }}%">
+          <div class="bar-fill" style="width: {{ result.top3[0].confidence }}%"></div>
+        </div>
+      </div>
+    </div>
 
-            <form action="/predict" method="post" class="form-grid">
-                <input type="hidden" name="lang" value="{{ lang }}">
-                {% set placeholders = {'N': 'e.g. 90', 'P': 'e.g. 42', 'K': 'e.g. 43', 'temperature': 'e.g. 20.9', 'humidity': 'e.g. 82', 'ph': 'e.g. 6.5', 'rainfall': 'e.g. 203'} %}
-                {% for field, label_en, label_ta, minimum, maximum, unit in fields %}
-                <div class="form-group">
-                    <label for="{{ field }}">{{ label_ta if lang == 'ta' else label_en }}{% if unit %} ({{ unit }}){% endif %}</label>
-                    <input type="number" step="any" id="{{ field }}" name="{{ field }}"
-                           min="{{ minimum }}" max="{{ maximum }}"
-                           placeholder="{{ placeholders[field] }}"
-                           value="{{ form_values[field] if form_values and form_values[field] is defined else '' }}" required>
-                    <small>{{ t.range }}: {{ minimum }} – {{ maximum }} {{ unit }}</small>
-                </div>
-                {% endfor %}
-                <button type="submit" class="btn">{{ t.button }}</button>
-            </form>
-        </section>
+    <div class="detail-grid">
+      <div class="detail-tile"><span>🗓️</span><small>{{ t.season }}</small><strong>{{ result.best.season }}</strong></div>
+      <div class="detail-tile"><span>💧</span><small>{{ t.water }}</small><strong>{{ result.best.water }}</strong></div>
+      <div class="detail-tile"><span>⏳</span><small>{{ t.duration }}</small><strong>{{ result.best.duration }}</strong></div>
+      <div class="detail-tile"><span>💡</span><small>{{ t.tip }}</small><strong>{{ result.best.tip }}</strong></div>
+    </div>
 
-        {% if result %}
-        <section class="card result-card">
-            <h2>{{ t.recommended }} <span class="best-crop">{{ result.best.emoji }} {{ result.best_crop }}{% if result.best.tamil %} ({{ result.best.tamil }}){% endif %}</span></h2>
+    <h3 class="section-title">🥇 {{ t.top3 }}</h3>
+    <div class="top3-grid">
+      {% for item in result.top3 %}
+      <article class="crop-card {% if loop.first %}crop-card-best{% endif %}">
+        <div class="crop-card-top"><span class="rank">#{{ loop.index }}</span><span class="crop-emoji">{{ item.emoji }}</span></div>
+        <h4>{{ item.crop }}{% if item.tamil %} <span>({{ item.tamil }})</span>{% endif %}</h4>
+        <p class="confidence">{{ item.confidence }}%</p>
+        <div class="bar-bg" role="img" aria-label="{{ item.crop }} {{ item.confidence }}%"><div class="bar-fill" style="width: {{ item.confidence }}%"></div></div>
+        <small>{{ t.season }}: {{ item.season }}<br>{{ t.water }}: {{ item.water }} · {{ t.duration }}: {{ item.duration }}</small>
+      </article>
+      {% endfor %}
+    </div>
 
-            <div class="crop-detail-card">
-                <div class="crop-detail-emoji">{{ result.best.emoji }}</div>
-                <div>
-                    <h3>{{ t.details }}: {{ result.best_crop }}{% if result.best.tamil %} — {{ result.best.tamil }}{% endif %}</h3>
-                    <p><strong>{{ t.season }}:</strong> {{ result.best.season }}</p>
-                    <p><strong>{{ t.water }}:</strong> {{ result.best.water }}</p>
-                    <p><strong>{{ t.duration }}:</strong> {{ result.best.duration }}</p>
-                    <p><strong>{{ t.tip }}:</strong> {{ result.best.tip }}</p>
-                </div>
-            </div>
+    <h3 class="section-title">🧪 {{ t.fertilizer }}</h3>
+    <ul class="fertilizer-list">
+      {% for tip in result.fertilizer %}<li>{{ tip }}</li>{% endfor %}
+    </ul>
+    <p class="note-box">ℹ️ {{ t.note }}</p>
 
-            <h3>{{ t.top3 }}</h3>
-            {% for item in result.top3 %}
-            <div class="crop-row">
-                <div class="crop-info">
-                    <span class="rank">{{ loop.index }}</span>
-                    <span class="crop-name">{{ item.emoji }} {{ item.crop }}{% if item.tamil %} ({{ item.tamil }}){% endif %}</span>
-                    <span class="confidence">{{ item.confidence }}%</span>
-                </div>
-                <div class="bar-bg"><div class="bar-fill" style="width: {{ item.confidence }}%"></div></div>
-                <small class="crop-mini">{{ t.season }}: {{ item.season }} · {{ t.water }}: {{ item.water }} · {{ t.duration }}: {{ item.duration }}</small>
-            </div>
-            {% endfor %}
+    <form action="/download-pdf" method="post" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      {% for field, label_en, label_ta, minimum, maximum, unit in fields %}
+      <input type="hidden" name="{{ field }}" value="{{ result.inputs[field] }}">
+      {% endfor %}
+      <button type="submit" class="btn btn-secondary btn-large" data-loading-text="📄">📄 {{ t.pdf }}</button>
+    </form>
+  </section>
+  {% endif %}
 
-            <h3>{{ t.fertilizer }}</h3>
-            <ul class="fertilizer-list">
-                {% for tip in result.fertilizer %}<li>{{ tip }}</li>{% endfor %}
-            </ul>
-            <p class="note">{{ t.note }}</p>
+  <section class="card">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🧪</span>
+      <div><h2>{{ t.sample }}</h2><p>Try a sample row in the form above.</p></div>
+    </div>
+    <div class="table-wrap">
+      <table class="sample-table">
+        <thead><tr><th>{{ t.crop }}</th><th>N</th><th>P</th><th>K</th><th>{{ t.temp }}</th><th>{{ t.hum }}</th><th>pH</th><th>{{ t.rain }}</th></tr></thead>
+        <tbody>
+          <tr><td>🌾 Rice (நெல்)</td><td>90</td><td>42</td><td>43</td><td>20.9</td><td>82</td><td>6.5</td><td>203</td></tr>
+          <tr><td>🍌 Banana (வாழை)</td><td>100</td><td>82</td><td>50</td><td>27.4</td><td>80</td><td>6.0</td><td>105</td></tr>
+          <tr><td>☁️ Cotton (பருத்தி)</td><td>118</td><td>46</td><td>20</td><td>24.0</td><td>80</td><td>6.9</td><td>80</td></tr>
+          <tr><td>🥥 Coconut (தென்னை)</td><td>22</td><td>17</td><td>31</td><td>27.4</td><td>95</td><td>5.9</td><td>176</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
 
-            <form action="/download-pdf" method="post">
-                <input type="hidden" name="lang" value="{{ lang }}">
-                {% for field, label_en, label_ta, minimum, maximum, unit in fields %}
-                <input type="hidden" name="{{ field }}" value="{{ result.inputs[field] }}">
-                {% endfor %}
-                <button type="submit" class="btn pdf-btn">{{ t.pdf }}</button>
-            </form>
-        </section>
-        {% endif %}
-
-        <section class="card">
-            <h2>{{ t.sample }}</h2>
-            <table class="sample-table">
-                <thead><tr><th>{{ t.crop }}</th><th>N</th><th>P</th><th>K</th><th>{{ t.temp }}</th><th>{{ t.hum }}</th><th>pH</th><th>{{ t.rain }}</th></tr></thead>
-                <tbody>
-                    <tr><td>🌾 Rice (நெல்)</td><td>90</td><td>42</td><td>43</td><td>20.9</td><td>82</td><td>6.5</td><td>203</td></tr>
-                    <tr><td>🍌 Banana (வாழை)</td><td>100</td><td>82</td><td>50</td><td>27.4</td><td>80</td><td>6.0</td><td>105</td></tr>
-                    <tr><td>☁️ Cotton (பருத்தி)</td><td>118</td><td>46</td><td>20</td><td>24.0</td><td>80</td><td>6.9</td><td>80</td></tr>
-                    <tr><td>🥥 Coconut (தென்னை)</td><td>22</td><td>17</td><td>31</td><td>27.4</td><td>95</td><td>5.9</td><td>176</td></tr>
-                </tbody>
-            </table>
-        </section>
-    </main>
-
-    <footer class="footer"><p>{{ t.footer }}</p></footer>
+<footer class="footer">
+  <p><strong>{{ t.title }}</strong></p>
+  <p>Antony Salmer A · Abijith B · Meedhun S · Vishva V</p>
+  <p>Supervisor: Dr. K. Ashiq Irphan, HOD AI&amp;DS — Jeppiaar Engineering College</p>
+  <p>{{ t.footer }}</p>
+</footer>
+<script>
+document.querySelectorAll('[data-loading-form]').forEach(function(form){
+  form.addEventListener('submit',function(){
+    var btn=form.querySelector('button[type="submit"]');
+    if(btn){btn.disabled=true;btn.classList.add('is-loading');btn.textContent=(btn.dataset.loadingText||'…')+' '+btn.textContent;}
+  });
+});
+</script>
 </body>
 </html>
