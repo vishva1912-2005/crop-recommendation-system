@@ -5,3 +5,5 @@ numpy
 joblib
 gunicorn
 reportlab
+Flask-SQLAlchemy
+psycopg2-binary

@@ -1,21 +1,98 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v2
-Features: Tamil/English toggle, crop details card, PDF report download,
+Flask Web Application - v3
+Features: Register/Login/Logout, per-user History, permanent database
+(Neon PostgreSQL via DATABASE_URL, SQLite fallback locally),
+Tamil/English toggle, crop details card, PDF report download,
 Top-3 recommendations with confidence, NPK fertilizer suggestion.
 Run local: python app.py  |  Render: gunicorn app:app (PORT env)
+Demo account (panel demo): demo@demo.com / demo1234
 """
 import io
+import json
 import os
-from datetime import date
+from datetime import date, datetime, timezone
+from functools import wraps
 
 import joblib
 import numpy as np
-from flask import Flask, render_template, request, send_file
+from flask import (Flask, flash, redirect, render_template, request,
+                   send_file, session, url_for)
+from flask_sqlalchemy import SQLAlchemy
+from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LIVE_URL = "https://crop-recommendation-system-enxi.onrender.com/"
+
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-me-on-render")
+_db_url = os.environ.get("DATABASE_URL", "").strip()
+if _db_url.startswith("postgres://"):
+    _db_url = "postgresql://" + _db_url[len("postgres://"):]
+app.config["SQLALCHEMY_DATABASE_URI"] = _db_url or (
+    "sqlite:///" + os.path.join(BASE_DIR, "app.db"))
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+# Neon free tier sleeps; pre-ping avoids stale-connection errors after idle.
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
+db = SQLAlchemy(app)
+
+
+class User(db.Model):
+    __tablename__ = "users"
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), nullable=False)
+    email = db.Column(db.String(255), unique=True, nullable=False, index=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    predictions = db.relationship("Prediction", backref="user", lazy=True,
+                                  cascade="all, delete-orphan")
+
+
+class Prediction(db.Model):
+    __tablename__ = "predictions"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    n = db.Column(db.Float); p = db.Column(db.Float); k = db.Column(db.Float)
+    temperature = db.Column(db.Float); humidity = db.Column(db.Float)
+    ph = db.Column(db.Float); rainfall = db.Column(db.Float)
+    best_crop = db.Column(db.String(80))
+    best_confidence = db.Column(db.Float)
+    top3_json = db.Column(db.Text)
+
+    @property
+    def top3(self):
+        try:
+            return json.loads(self.top3_json or "[]")
+        except (ValueError, TypeError):
+            return []
+
+
+def init_db():
+    with app.app_context():
+        db.create_all()
+        if not User.query.filter_by(email="demo@demo.com").first():
+            db.session.add(User(name="Demo Farmer", email="demo@demo.com",
+                                password_hash=generate_password_hash("demo1234")))
+            db.session.commit()
+
+
+init_db()
+
+
+def current_user():
+    uid = session.get("user_id")
+    return db.session.get(User, uid) if uid else None
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not session.get("user_id"):
+            return redirect(url_for("login", lang=get_lang(request.args),
+                                    next=request.path))
+        return view(*args, **kwargs)
+    return wrapped
 
 model = joblib.load(os.path.join(BASE_DIR, "model.pkl"))
 scaler = joblib.load(os.path.join(BASE_DIR, "scaler.pkl"))
@@ -50,6 +127,16 @@ TEXT = {
         "pdf": "📄 Download PDF Report",
         "footer": "Dataset: 2,200 records · 22 crops · 7 features · Random Forest Accuracy: 99.55%",
         "err_num": "enter a correct number.", "err_range": "enter within range",
+        "login": "Login", "register": "Register", "logout": "Logout",
+        "history": "My History", "home": "Home", "welcome": "Welcome",
+        "name": "Full Name", "email": "Email", "password": "Password",
+        "login_title": "🔐 Farmer Login", "register_title": "📝 Create Account",
+        "no_account": "New user?", "have_account": "Already have an account?",
+        "demo_hint": "Panel demo: demo@demo.com / demo1234",
+        "history_title": "🕘 My Recommendation History",
+        "history_empty": "No recommendations yet. Try one from the Home page!",
+        "date": "Date", "inputs": "Inputs (N-P-K, Temp, Humidity, pH, Rainfall)",
+        "best": "Best Crop",
     },
     "ta": {
         "title": "AI அடிப்படையிலான பயிர் பரிந்துரை அமைப்பு",
@@ -69,6 +156,16 @@ TEXT = {
         "pdf": "📄 PDF அறிக்கையைப் பதிவிறக்கு",
         "footer": "தரவுத்தொகுப்பு: 2,200 பதிவுகள் · 22 பயிர்கள் · 7 அம்சங்கள் · Random Forest துல்லியம்: 99.55%",
         "err_num": "சரியான எண்ணை உள்ளிடுங்கள்.", "err_range": "வரம்புக்குள் உள்ளிடுங்கள்",
+        "login": "உள்நுழை", "register": "பதிவு செய்", "logout": "வெளியேறு",
+        "history": "என் வரலாறு", "home": "முகப்பு", "welcome": "வணக்கம்",
+        "name": "முழு பெயர்", "email": "மின்னஞ்சல்", "password": "கடவுச்சொல்",
+        "login_title": "🔐 விவசாயி உள்நுழைவு", "register_title": "📝 கணக்கை உருவாக்கு",
+        "no_account": "புதிய பயனரா?", "have_account": "ஏற்கனவே கணக்கு உள்ளதா?",
+        "demo_hint": "Panel demo: demo@demo.com / demo1234",
+        "history_title": "🕘 என் பரிந்துரை வரலாறு",
+        "history_empty": "இன்னும் பரிந்துரைகள் இல்லை. முகப்பு பக்கத்தில் முயற்சி செய்யுங்கள்!",
+        "date": "தேதி", "inputs": "உள்ளீடுகள் (N-P-K, வெப்பநிலை, ஈரப்பதம், pH, மழை)",
+        "best": "சிறந்த பயிர்",
     },
 }
 
@@ -174,24 +271,99 @@ def predict_result(values, lang):
 
 def render_home(lang, result=None, error=None, form_values=None):
     return render_template("index.html", fields=FIELDS, result=result, error=error,
-                           form_values=form_values or {}, lang=lang, t=TEXT[lang])
+                           form_values=form_values or {}, lang=lang, t=TEXT[lang],
+                           user=current_user())
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    lang = get_lang(request.form if request.method == "POST" else request.args)
+    error = None
+    if request.method == "POST":
+        name = (request.form.get("name") or "").strip()
+        email = (request.form.get("email") or "").strip().lower()
+        password = request.form.get("password") or ""
+        if not name or "@" not in email or len(password) < 6:
+            error = ("Name, correct email, and password (minimum 6 characters) required."
+                     if lang == "en" else
+                     "பெயர், சரியான மின்னஞ்சல், கடவுச்சொல் (குறைந்தது 6 எழுத்துகள்) தேவை.")
+        elif User.query.filter_by(email=email).first():
+            error = ("This email is already registered. Please login." if lang == "en"
+                     else "இந்த மின்னஞ்சல் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. உள்நுழையுங்கள்.")
+        else:
+            user = User(name=name, email=email,
+                        password_hash=generate_password_hash(password))
+            db.session.add(user)
+            db.session.commit()
+            session["user_id"] = user.id
+            return redirect(url_for("home", lang=lang))
+    return render_template("auth.html", mode="register", lang=lang, t=TEXT[lang],
+                           error=error, user=None)
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    lang = get_lang(request.form if request.method == "POST" else request.args)
+    error = None
+    if request.method == "POST":
+        email = (request.form.get("email") or "").strip().lower()
+        password = request.form.get("password") or ""
+        user = User.query.filter_by(email=email).first()
+        if user and check_password_hash(user.password_hash, password):
+            session["user_id"] = user.id
+            nxt = request.args.get("next") or ""
+            if nxt.startswith("/") and not nxt.startswith("//"):
+                return redirect(nxt)
+            return redirect(url_for("home", lang=lang))
+        error = ("Wrong email or password." if lang == "en"
+                 else "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறு.")
+    return render_template("auth.html", mode="login", lang=lang, t=TEXT[lang],
+                           error=error, user=None)
+
+
+@app.route("/logout")
+def logout():
+    lang = get_lang(request.args)
+    session.pop("user_id", None)
+    return redirect(url_for("login", lang=lang))
 
 
 @app.route("/")
+@login_required
 def home():
     return render_home(get_lang(request.args))
 
 
+@app.route("/history")
+@login_required
+def history():
+    lang = get_lang(request.args)
+    rows = (Prediction.query.filter_by(user_id=session["user_id"])
+            .order_by(Prediction.created_at.desc()).limit(50).all())
+    return render_template("history.html", rows=rows, lang=lang, t=TEXT[lang],
+                           user=current_user())
+
+
 @app.route("/predict", methods=["POST"])
+@login_required
 def predict():
     lang = get_lang(request.form)
     values, errors = parse_inputs(request.form, lang)
     if errors:
         return render_home(lang, error=" ".join(errors), form_values=request.form)
-    return render_home(lang, result=predict_result(values, lang), form_values=request.form)
+    result = predict_result(values, lang)
+    db.session.add(Prediction(
+        user_id=session["user_id"], n=values["N"], p=values["P"], k=values["K"],
+        temperature=values["temperature"], humidity=values["humidity"],
+        ph=values["ph"], rainfall=values["rainfall"],
+        best_crop=result["best_crop"], best_confidence=result["best"]["confidence"],
+        top3_json=json.dumps(result["top3"], ensure_ascii=False)))
+    db.session.commit()
+    return render_home(lang, result=result, form_values=request.form)
 
 
 @app.route("/download-pdf", methods=["POST"])
+@login_required
 def download_pdf():
     """English PDF report (standard fonts cannot render Tamil script reliably)."""
     lang = get_lang(request.form)

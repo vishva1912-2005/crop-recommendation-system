@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ t.history_title }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <header class="header">
+        <div class="lang-toggle">
+            <a href="/history?lang=en" class="{% if lang == 'en' %}active{% endif %}">English</a>
+            <a href="/history?lang=ta" class="{% if lang == 'ta' %}active{% endif %}">தமிழ்</a>
+        </div>
+        <div class="header-icon">🌾</div>
+        <h1>{{ t.title }}</h1>
+        <p class="subtitle">{{ t.subtitle }}</p>
+        <nav class="user-nav">
+            <span>{{ t.welcome }}, {{ user.name }}</span>
+            <a href="/?lang={{ lang }}">{{ t.home }}</a>
+            <a href="/history?lang={{ lang }}">{{ t.history }}</a>
+            <a href="/logout?lang={{ lang }}">{{ t.logout }}</a>
+        </nav>
+    </header>
+    <main class="container">
+        <section class="card">
+            <h2>{{ t.history_title }}</h2>
+            {% if not rows %}
+                <p class="hint">{{ t.history_empty }}</p>
+            {% else %}
+            <table class="sample-table">
+                <thead><tr>
+                    <th>{{ t.date }}</th><th>{{ t.inputs }}</th>
+                    <th>{{ t.best }}</th><th>{{ t.top3 }}</th>
+                </tr></thead>
+                <tbody>
+                {% for r in rows %}
+                    <tr>
+                        <td>{{ r.created_at.strftime('%Y-%m-%d %H:%M') if r.created_at else '' }}</td>
+                        <td>{{ r.n }}-{{ r.p }}-{{ r.k }}, {{ r.temperature }}°C, {{ r.humidity }}%, pH {{ r.ph }}, {{ r.rainfall }}mm</td>
+                        <td><strong>{{ r.best_crop }}</strong> ({{ r.best_confidence }}%)</td>
+                        <td>{% for item in r.top3 %}{{ item.crop }} {{ item.confidence }}%{% if not loop.last %} · {% endif %}{% endfor %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+        </section>
+    </main>
+    <footer class="footer"><p>{{ t.footer }}</p></footer>
+</body>
+</html>

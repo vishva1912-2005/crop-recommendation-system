@@ -126,3 +126,8 @@ Top-3 confidence % kudukalam + overfitting kammi.
 ## ⚠️ Note
 Fertilizer suggestion oru general advisory dhaan. Real farming decision-ku
 soil test report + agriculture officer advice dhaan final.
+
+## v3 — Login + Database
+Register/Login/Logout + per-user History. Permanent storage: Neon PostgreSQL
+via `DATABASE_URL` env on Render (+ `SECRET_KEY`). Local fallback: SQLite `app.db`.
+Demo account: demo@demo.com / demo1234. Full Tanglish steps: `DATABASE-GUIDE.md`.
