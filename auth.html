@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ t.verify_title if mode == 'verify' else (t.login_title if mode == 'login' else t.register_title) }}</title>
+    <title>{{ t.verify_title if mode == 'verify' else (t.forgot_title if mode == 'forgot' else (t.reset_title if mode == 'reset' else (t.login_title if mode == 'login' else t.register_title))) }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <header class="header">
         <div class="lang-toggle">
-            <a href="/{{ 'verify-otp' if mode == 'verify' else mode }}?lang=en" class="{% if lang == 'en' %}active{% endif %}">English</a>
-            <a href="/{{ 'verify-otp' if mode == 'verify' else mode }}?lang=ta" class="{% if lang == 'ta' %}active{% endif %}">தமிழ்</a>
+            <a href="/{{ 'verify-otp' if mode == 'verify' else ('forgot-password' if mode == 'forgot' else ('reset-password' if mode == 'reset' else mode)) }}?lang=en" class="{% if lang == 'en' %}active{% endif %}">English</a>
+            <a href="/{{ 'verify-otp' if mode == 'verify' else ('forgot-password' if mode == 'forgot' else ('reset-password' if mode == 'reset' else mode)) }}?lang=ta" class="{% if lang == 'ta' %}active{% endif %}">தமிழ்</a>
         </div>
         <div class="header-icon">🌾</div>
         <h1>{{ t.title }}</h1>
@@ -18,8 +18,9 @@
     </header>
     <main class="container">
         <section class="card auth-card">
-            <h2>{{ t.verify_title if mode == 'verify' else (t.login_title if mode == 'login' else t.register_title) }}</h2>
+            <h2>{{ t.verify_title if mode == 'verify' else (t.forgot_title if mode == 'forgot' else (t.reset_title if mode == 'reset' else (t.login_title if mode == 'login' else t.register_title))) }}</h2>
             {% if error %}<div class="error">⚠️ {{ error }}</div>{% endif %}
+            {% if success %}<div class="note">✅ {{ success }}</div>{% endif %}
             {% if mode == 'verify' %}
             <p class="note">{{ t.otp_sent }}<br><strong>{{ email }}</strong></p>
             <form method="post" action="/verify-otp" class="auth-form">
@@ -36,6 +37,44 @@
                 <input type="hidden" name="lang" value="{{ lang }}">
                 <button type="submit" class="btn">{{ t.resend }}</button>
             </form>
+            {% elif mode == 'forgot' %}
+            <p class="note">{{ t.forgot_hint }}</p>
+            <form method="post" action="/forgot-password" class="auth-form">
+                <input type="hidden" name="lang" value="{{ lang }}">
+                <div class="form-group">
+                    <label for="email">{{ t.email }}</label>
+                    <input type="email" id="email" name="email" required autocomplete="email" value="{{ email or '' }}">
+                </div>
+                <button type="submit" class="btn">{{ t.send_reset_otp }}</button>
+            </form>
+            <p class="auth-switch"><a href="/login?lang={{ lang }}">{{ t.back_login }}</a></p>
+            {% elif mode == 'reset' %}
+            <p class="note">{{ t.reset_hint }}<br><strong>{{ email }}</strong></p>
+            <form method="post" action="/reset-password" class="auth-form">
+                <input type="hidden" name="lang" value="{{ lang }}">
+                <div class="form-group">
+                    <label for="otp">{{ t.otp }}</label>
+                    <input type="text" id="otp" name="otp" required inputmode="numeric"
+                           pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code"
+                           placeholder="1234">
+                </div>
+                <div class="form-group">
+                    <label for="password">{{ t.new_password }}</label>
+                    <input type="password" id="password" name="password" required
+                           minlength="6" autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label for="confirm_password">{{ t.confirm_password }}</label>
+                    <input type="password" id="confirm_password" name="confirm_password" required
+                           minlength="6" autocomplete="new-password">
+                </div>
+                <button type="submit" class="btn">{{ t.reset_password }}</button>
+            </form>
+            <form method="post" action="/resend-reset-otp" class="auth-form">
+                <input type="hidden" name="lang" value="{{ lang }}">
+                <button type="submit" class="btn">{{ t.resend }}</button>
+            </form>
+            <p class="auth-switch"><a href="/login?lang={{ lang }}">{{ t.back_login }}</a></p>
             {% else %}
             <form method="post" class="auth-form">
                 <input type="hidden" name="lang" value="{{ lang }}">
@@ -53,7 +92,7 @@
                 {% endif %}
                 <div class="form-group">
                     <label for="email">{{ t.email }}</label>
-                    <input type="email" id="email" name="email" required autocomplete="email">
+                    <input type="email" id="email" name="email" required autocomplete="email" value="{{ email or '' }}">
                 </div>
                 <div class="form-group">
                     <label for="password">{{ t.password }}</label>
@@ -64,6 +103,7 @@
             </form>
             <p class="auth-switch">
                 {% if mode == 'login' %}
+                    <a href="/forgot-password?lang={{ lang }}">{{ t.forgot }}</a><br>
                     {{ t.no_account }} <a href="/register?lang={{ lang }}">{{ t.register }}</a>
                 {% else %}
                     {{ t.have_account }} <a href="/login?lang={{ lang }}">{{ t.login }}</a>

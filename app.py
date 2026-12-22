@@ -1,7 +1,8 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v4
-Features: Register (mobile + email OTP)/Login/Logout, per-user History, permanent database
+Flask Web Application - v5
+Features: Register (mobile + email OTP)/Login/Forgot-password email OTP/Logout,
+per-user History, permanent database
 (Neon PostgreSQL via DATABASE_URL, SQLite fallback locally),
 Tamil/English toggle, crop details card, PDF report download,
 Top-3 recommendations with confidence, NPK fertilizer suggestion.
@@ -67,6 +68,7 @@ class OtpCode(db.Model):
     __tablename__ = "otp_codes"
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    purpose = db.Column(db.String(20), default="verify", nullable=False, index=True)
     code_hash = db.Column(db.String(255), nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False)
     attempts = db.Column(db.Integer, default=0, nullable=False)
@@ -107,6 +109,14 @@ def init_db():
                 conn.execute(text("ALTER TABLE users ADD COLUMN is_verified BOOLEAN DEFAULT FALSE"))
                 # v3 users registered before OTP existed; keep them able to login.
                 conn.execute(text("UPDATE users SET is_verified = TRUE"))
+            otp_cols = {c["name"] for c in inspect(db.engine).get_columns("otp_codes")}
+            if "purpose" not in otp_cols:
+                with db.engine.begin() as conn:
+                    conn.execute(text(
+                        "ALTER TABLE otp_codes ADD COLUMN purpose VARCHAR(20) "
+                        "DEFAULT 'verify'"))
+                    conn.execute(text(
+                        "UPDATE otp_codes SET purpose = 'verify' WHERE purpose IS NULL"))
         demo = User.query.filter_by(email="demo@demo.com").first()
         if not demo:
             db.session.add(User(name="Demo Farmer", email="demo@demo.com", mobile="9999999999",
@@ -131,10 +141,10 @@ def normalize_mobile(raw):
     return digits
 
 
-def send_otp_email(user, code):
+def send_otp_email(user, code, purpose="verify"):
     if os.environ.get("OTP_DEBUG") == "1":
         # Local test only. Never set OTP_DEBUG on Render/production.
-        print(f"DEBUG OTP for {user.email}: {code}", flush=True)
+        print(f"DEBUG OTP ({purpose}) for {user.email}: {code}", flush=True)
         return
     smtp_user = os.environ.get("SMTP_USER", "").strip()
     smtp_pass = os.environ.get("SMTP_PASS", "").strip()
@@ -144,11 +154,14 @@ def send_otp_email(user, code):
     port = int(os.environ.get("SMTP_PORT", "587"))
     sender = os.environ.get("SMTP_FROM", smtp_user)
     msg = EmailMessage()
-    msg["Subject"] = "Your Crop Recommendation OTP"
+    is_reset = purpose == "reset"
+    msg["Subject"] = ("Reset your Crop Recommendation password" if is_reset
+                      else "Your Crop Recommendation OTP")
     msg["From"] = sender
     msg["To"] = user.email
+    action = "password reset OTP" if is_reset else "email verification OTP"
     msg.set_content(
-        f"Vanakkam {user.name},\n\nYour OTP is {code}. "
+        f"Vanakkam {user.name},\n\nYour {action} is {code}. "
         "It is valid for 10 minutes. Do not share this OTP with anyone.\n\n"
         "AI-Based Crop Recommendation System")
     with smtplib.SMTP(host, port, timeout=20) as server:
@@ -157,14 +170,15 @@ def send_otp_email(user, code):
         server.send_message(msg)
 
 
-def create_and_send_otp(user):
-    OtpCode.query.filter_by(user_id=user.id, used=False).update({"used": True})
+def create_and_send_otp(user, purpose="verify"):
+    OtpCode.query.filter_by(user_id=user.id, purpose=purpose, used=False).update(
+        {"used": True})
     code = f"{secrets.randbelow(10000):04d}"
     db.session.add(OtpCode(
-        user_id=user.id, code_hash=generate_password_hash(code),
+        user_id=user.id, purpose=purpose, code_hash=generate_password_hash(code),
         expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=10)))
     db.session.commit()
-    send_otp_email(user, code)
+    send_otp_email(user, code, purpose)
 
 
 init_db()
@@ -226,6 +240,13 @@ TEXT = {
         "mobile": "Mobile Number (10-digit)", "otp": "Email OTP (4-digit)",
         "verify_title": "✉️ Verify Email OTP", "verify": "Verify OTP",
         "resend": "Resend OTP", "otp_sent": "OTP sent to your email. It is valid for 10 minutes.",
+        "forgot": "Forgot password?", "forgot_title": "🔑 Forgot Password",
+        "forgot_hint": "Enter your registered email. We will send a 4-digit OTP to reset your password.",
+        "send_reset_otp": "Send Reset OTP", "reset_title": "🔐 Reset Password",
+        "reset_hint": "If this email is registered, a 4-digit OTP has been sent. It is valid for 10 minutes.",
+        "new_password": "New Password", "confirm_password": "Confirm New Password",
+        "reset_password": "Reset Password", "back_login": "Back to Login",
+        "reset_success": "Password changed successfully. Please login with your new password.",
         "history_title": "🕘 My Recommendation History",
         "history_empty": "No recommendations yet. Try one from the Home page!",
         "date": "Date", "inputs": "Inputs (N-P-K, Temp, Humidity, pH, Rainfall)",
@@ -258,6 +279,13 @@ TEXT = {
         "mobile": "கைபேசி எண் (10 இலக்கம்)", "otp": "மின்னஞ்சல் OTP (4 இலக்கம்)",
         "verify_title": "✉️ மின்னஞ்சல் OTP சரிபார்ப்பு", "verify": "OTP சரிபார்",
         "resend": "OTP மீண்டும் அனுப்பு", "otp_sent": "OTP உங்கள் மின்னஞ்சலுக்கு அனுப்பப்பட்டது. 10 நிமிடங்கள் செல்லுபடியாகும்.",
+        "forgot": "கடவுச்சொல் மறந்துவிட்டீர்களா?", "forgot_title": "🔑 கடவுச்சொல் மறந்துவிட்டீர்களா?",
+        "forgot_hint": "பதிவு செய்த மின்னஞ்சலை உள்ளிடுங்கள். கடவுச்சொல்லை மாற்ற 4 இலக்க OTP அனுப்புவோம்.",
+        "send_reset_otp": "Reset OTP அனுப்பு", "reset_title": "🔐 புதிய கடவுச்சொல் அமை",
+        "reset_hint": "இந்த மின்னஞ்சல் பதிவு செய்யப்பட்டிருந்தால், 4 இலக்க OTP அனுப்பப்பட்டுள்ளது. 10 நிமிடங்கள் செல்லுபடியாகும்.",
+        "new_password": "புதிய கடவுச்சொல்", "confirm_password": "புதிய கடவுச்சொல்லை மீண்டும் உள்ளிடுங்கள்",
+        "reset_password": "கடவுச்சொல்லை மாற்று", "back_login": "Login பக்கத்திற்குத் திரும்பு",
+        "reset_success": "கடவுச்சொல் வெற்றிகரமாக மாற்றப்பட்டது. புதிய கடவுச்சொல்லுடன் உள்நுழையுங்கள்.",
         "history_title": "🕘 என் பரிந்துரை வரலாறு",
         "history_empty": "இன்னும் பரிந்துரைகள் இல்லை. முகப்பு பக்கத்தில் முயற்சி செய்யுங்கள்!",
         "date": "தேதி", "inputs": "உள்ளீடுகள் (N-P-K, வெப்பநிலை, ஈரப்பதம், pH, மழை)",
@@ -435,7 +463,7 @@ def verify_otp():
     error = None
     if request.method == "POST":
         code = re.sub(r"\D", "", request.form.get("otp") or "")
-        record = (OtpCode.query.filter_by(user_id=user.id, used=False)
+        record = (OtpCode.query.filter_by(user_id=user.id, purpose="verify", used=False)
                   .order_by(OtpCode.created_at.desc()).first())
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         if not record or record.expires_at < now:
@@ -477,6 +505,93 @@ def resend_otp():
                  else "OTP மின்னஞ்சல் அனுப்ப முடியவில்லை. SMTP அமைப்பைச் சரிபார்க்கவும்.")
     return render_template("auth.html", mode="verify", lang=lang, t=TEXT[lang],
                            error=error, user=None, email=user.email)
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    lang = get_lang(request.form if request.method == "POST" else request.args)
+    if request.method == "POST":
+        email = (request.form.get("email") or "").strip().lower()
+        user = User.query.filter_by(email=email).first()
+        # Generic response: never reveal whether an email is registered.
+        session["reset_user_id"] = user.id if user else 0
+        session["reset_email"] = email
+        if user:
+            try:
+                create_and_send_otp(user, purpose="reset")
+            except Exception:
+                app.logger.exception("Password reset OTP email failed")
+        return redirect(url_for("reset_password", lang=lang))
+    return render_template("auth.html", mode="forgot", lang=lang, t=TEXT[lang],
+                           error=None, success=None, user=None, email="")
+
+
+@app.route("/reset-password", methods=["GET", "POST"])
+def reset_password():
+    lang = get_lang(request.form if request.method == "POST" else request.args)
+    if "reset_email" not in session:
+        return redirect(url_for("forgot_password", lang=lang))
+    user = db.session.get(User, session.get("reset_user_id") or 0)
+    email = session.get("reset_email", "")
+    error = None
+    if request.method == "POST":
+        code = re.sub(r"\D", "", request.form.get("otp") or "")
+        password = request.form.get("password") or ""
+        confirm = request.form.get("confirm_password") or ""
+        record = None
+        if user:
+            record = (OtpCode.query.filter_by(
+                user_id=user.id, purpose="reset", used=False)
+                .order_by(OtpCode.created_at.desc()).first())
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        if len(password) < 6 or password != confirm:
+            error = ("New password must be at least 6 characters and both passwords must match."
+                     if lang == "en" else
+                     "புதிய கடவுச்சொல் குறைந்தது 6 எழுத்துகள் இருக்க வேண்டும்; இரண்டும் ஒன்றாக இருக்க வேண்டும்.")
+        elif not record or record.expires_at < now:
+            error = ("OTP expired or invalid. Please request a new OTP."
+                     if lang == "en" else
+                     "OTP காலாவதியானது அல்லது தவறானது. புதிய OTP கேளுங்கள்.")
+        elif record.attempts >= 5:
+            record.used = True
+            db.session.commit()
+            error = ("Too many wrong attempts. Please request a new OTP."
+                     if lang == "en" else
+                     "பல தவறான முயற்சிகள். புதிய OTP கேளுங்கள்.")
+        elif len(code) != 4 or not check_password_hash(record.code_hash, code):
+            record.attempts += 1
+            db.session.commit()
+            error = ("Wrong OTP. Please check your email and try again."
+                     if lang == "en" else
+                     "தவறான OTP. மின்னஞ்சலைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.")
+        else:
+            record.used = True
+            user.password_hash = generate_password_hash(password)
+            # Receiving the email OTP also proves ownership of the email.
+            user.is_verified = True
+            db.session.commit()
+            session.pop("reset_user_id", None)
+            session.pop("reset_email", None)
+            session.pop("pending_user_id", None)
+            return render_template(
+                "auth.html", mode="login", lang=lang, t=TEXT[lang], error=None,
+                success=TEXT[lang]["reset_success"], user=None, email=user.email)
+    return render_template("auth.html", mode="reset", lang=lang, t=TEXT[lang],
+                           error=error, success=None, user=None, email=email)
+
+
+@app.route("/resend-reset-otp", methods=["POST"])
+def resend_reset_otp():
+    lang = get_lang(request.form)
+    if "reset_email" not in session:
+        return redirect(url_for("forgot_password", lang=lang))
+    user = db.session.get(User, session.get("reset_user_id") or 0)
+    if user:
+        try:
+            create_and_send_otp(user, purpose="reset")
+        except Exception:
+            app.logger.exception("Password reset OTP resend failed")
+    return redirect(url_for("reset_password", lang=lang))
 
 
 @app.route("/login", methods=["GET", "POST"])
