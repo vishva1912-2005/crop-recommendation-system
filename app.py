@@ -27,8 +27,16 @@ LIVE_URL = "https://crop-recommendation-system-enxi.onrender.com/"
 
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-me-on-render")
 _db_url = os.environ.get("DATABASE_URL", "").strip()
+# Neon gives postgresql:// which SQLAlchemy maps to the psycopg (v3) driver,
+# but requirements.txt installs psycopg2-binary. Force the psycopg2 driver
+# explicitly, otherwise Render fails: ModuleNotFoundError: No module named 'psycopg'
 if _db_url.startswith("postgres://"):
-    _db_url = "postgresql://" + _db_url[len("postgres://"):]
+    _db_url = "postgresql+psycopg2://" + _db_url[len("postgres://"):]
+elif _db_url.startswith("postgresql://"):
+    _db_url = "postgresql+psycopg2://" + _db_url[len("postgresql://"):]
+# psycopg2/libpq may not accept Neon's channel_binding parameter; drop it.
+_db_url = _db_url.replace("&channel_binding=require", "").replace(
+    "?channel_binding=require&", "?").replace("?channel_binding=require", "")
 app.config["SQLALCHEMY_DATABASE_URI"] = _db_url or (
     "sqlite:///" + os.path.join(BASE_DIR, "app.db"))
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
