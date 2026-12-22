@@ -248,3 +248,13 @@ body {
         padding: 18px;
     }
 }
+
+.lang-toggle { display:flex; justify-content:flex-end; gap:8px; max-width:860px; margin:0 auto; }
+.lang-toggle a { color:#fff; text-decoration:none; border:1.5px solid rgba(255,255,255,.7); padding:6px 14px; border-radius:999px; font-weight:700; font-size:14px; }
+.lang-toggle a.active { background:#fff; color:#14532d; }
+.crop-detail-card { display:flex; gap:18px; align-items:center; background:#f0faf2; border:1.5px solid #b9d8c0; border-radius:12px; padding:18px; margin:16px 0; }
+.crop-detail-emoji { font-size:64px; line-height:1; }
+.crop-detail-card h3 { margin:0 0 8px; }
+.crop-detail-card p { font-size:14.5px; margin:4px 0; }
+.crop-mini { color:#4b5b4f; font-size:12.5px; }
+.pdf-btn { margin-top:18px; width:100%; }
