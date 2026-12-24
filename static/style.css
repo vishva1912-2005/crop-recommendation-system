@@ -290,3 +290,8 @@ a{color:var(--green-800)}
 /* v11 weather auto-fill */
 .weather-form{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .weather-form select{flex:1 1 220px;padding:13px;border:1.5px solid var(--line,#b9d8c0);border-radius:12px;background:#f7fdf8;font-size:1rem}
+
+/* v12 leaf disease + market + voice */
+.leaf-card .soil-form{margin-top:6px}
+.market-table td:last-child{font-weight:700;white-space:nowrap}
+.voice-btn{margin:14px 0;width:100%}
