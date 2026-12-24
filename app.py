@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v12 (Leaf disease check + Market price + Tamil voice)
+Flask Web Application - v13 (Govt schemes + Irrigation tips)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
@@ -405,6 +405,7 @@ def predict_result(values, lang):
         "fertilizer": fertilizer_suggestion(values["N"], values["P"], values["K"], lang),
         "fertilizer_qty": fertilizer_quantity(top3[0]["key"], values["N"], values["P"], values["K"]),
         "market": MARKET_PRICES.get(top3[0]["key"]),
+        "irrigation": irrigation_tips(top3[0]["key"], lang),
         "inputs": values,
     }
 
@@ -819,13 +820,127 @@ def leaf_photo():
     return render_home(lang, leaf=leaf)
 
 
+# ---------- Govt schemes + Irrigation tips (v13) ----------
+# Scheme info is general guidance only; eligibility/amounts change.
+# Farmers must confirm on the official site / agriculture office.
+GOVT_SCHEMES = [
+    {"emoji":"💸","name_en":"PM-KISAN","name_ta":"PM-KISAN (பிரதமர் கிசான்)",
+     "benefit_en":"₹6,000 per year income support to eligible farmer families, paid in 3 instalments directly to bank account.",
+     "benefit_ta":"தகுதியுள்ள விவசாய குடும்பங்களுக்கு ஆண்டுக்கு ₹6,000, 3 தவணைகளில் வங்கி கணக்கில் நேரடியாக.",
+     "apply_en":"Apply / check status at pmkisan.gov.in or nearest CSC / agriculture office. eKYC is required.",
+     "apply_ta":"pmkisan.gov.in அல்லது அருகிலுள்ள CSC / வேளாண் அலுவலகத்தில் விண்ணப்பிக்கவும். eKYC அவசியம்.",
+     "link":"https://pmkisan.gov.in"},
+    {"emoji":"🛡️","name_en":"PM Fasal Bima Yojana (Crop Insurance)","name_ta":"PM பயிர் காப்பீடு (Fasal Bima)",
+     "benefit_en":"Crop insurance against drought, flood, pest and disease loss at low farmer premium for notified crops.",
+     "benefit_ta":"வறட்சி, வெள்ளம், பூச்சி/நோய் இழப்புக்கு குறைந்த பிரீமியத்தில் பயிர் காப்பீடு.",
+     "apply_en":"Enrol before the season cut-off at pmfby.gov.in, bank, CSC or agriculture office.",
+     "apply_ta":"பருவ காலக்கெடுவுக்கு முன் pmfby.gov.in, வங்கி, CSC அல்லது வேளாண் அலுவலகத்தில் சேரவும்.",
+     "link":"https://pmfby.gov.in"},
+    {"emoji":"🧪","name_en":"Soil Health Card","name_ta":"மண் ஆரோக்கிய அட்டை (Soil Health Card)",
+     "benefit_en":"Free soil testing report with NPK/pH status and fertilizer recommendation for your field.",
+     "benefit_ta":"உங்கள் நிலத்தின் NPK/pH நிலை மற்றும் உர பரிந்துரையுடன் இலவச மண் பரிசோதனை அறிக்கை.",
+     "apply_en":"Give soil sample at block agriculture office / soil testing lab; see soilhealth.dac.gov.in.",
+     "apply_ta":"வட்டார வேளாண் அலுவலகம் / மண் பரிசோதனை ஆய்வகத்தில் மண் மாதிரி கொடுங்கள்; soilhealth.dac.gov.in பார்க்கவும்.",
+     "link":"https://soilhealth.dac.gov.in"},
+    {"emoji":"💳","name_en":"Kisan Credit Card (KCC)","name_ta":"கிசான் கடன் அட்டை (KCC)",
+     "benefit_en":"Low-interest crop loan for seeds, fertilizer and farm expenses; interest subvention for timely repayment.",
+     "benefit_ta":"விதை, உரம், பண்ணை செலவுகளுக்கு குறைந்த வட்டி பயிர் கடன்; சரியான நேரத்தில் திருப்பினால் வட்டி மானியம்.",
+     "apply_en":"Apply at your bank / cooperative society with land and ID documents.",
+     "apply_ta":"நில ஆவணம் மற்றும் அடையாள சான்றுடன் உங்கள் வங்கி / கூட்டுறவு சங்கத்தில் விண்ணப்பிக்கவும்.",
+     "link":"https://www.myscheme.gov.in"},
+    {"emoji":"💧","name_en":"Drip Irrigation Subsidy (PMKSY / TN)","name_ta":"சொட்டு நீர் பாசன மானியம் (PMKSY / TN)",
+     "benefit_en":"Subsidy for drip/sprinkler installation to save water and improve yield (TN gives high subsidy to small/marginal farmers).",
+     "benefit_ta":"நீர் சேமிப்பு மற்றும் மகசூலுக்கு சொட்டு/தெளிப்பு பாசன அமைக்க மானியம் (சிறு/குறு விவசாயிகளுக்கு TN-இல் அதிக மானியம்).",
+     "apply_en":"Apply through block horticulture/agriculture office or tnagrisnet.tn.gov.in before installing.",
+     "apply_ta":"அமைப்பதற்கு முன் வட்டார தோட்டக்கலை/வேளாண் அலுவலகம் அல்லது tnagrisnet.tn.gov.in மூலம் விண்ணப்பிக்கவும்.",
+     "link":"https://www.tnagrisnet.tn.gov.in"},
+    {"emoji":"⚡","name_en":"TN Free Electricity for Agriculture","name_ta":"TN விவசாயத்திற்கு இலவச மின்சாரம்",
+     "benefit_en":"Tamil Nadu provides free electricity for agricultural pump sets for eligible farmers.",
+     "benefit_ta":"தகுதியுள்ள விவசாயிகளின் பம்ப் செட்டுகளுக்கு தமிழ்நாடு அரசு இலவச மின்சாரம் வழங்குகிறது.",
+     "apply_en":"Apply for agriculture service connection at TANGEDCO office / tangedco.gov.in.",
+     "apply_ta":"TANGEDCO அலுவலகம் / tangedco.gov.in-இல் விவசாய மின் இணைப்புக்கு விண்ணப்பிக்கவும்.",
+     "link":"https://www.tangedco.gov.in"},
+    {"emoji":"🏪","name_en":"Uzhavar Sandhai / Regulated Market","name_ta":"உழவர் சந்தை / ஒழுங்குமுறை சந்தை",
+     "benefit_en":"Sell produce directly to consumers / through regulated markets for better price without middlemen.",
+     "benefit_ta":"இடைத்தரகர் இல்லாமல் நல்ல விலைக்கு நேரடியாக நுகர்வோருக்கு / ஒழுங்குமுறை சந்தையில் விற்கலாம்.",
+     "apply_en":"Contact district agriculture marketing office for Uzhavar Sandhai stall / market details.",
+     "apply_ta":"உழவர் சந்தை கடை / சந்தை விவரங்களுக்கு மாவட்ட வேளாண் விற்பனை அலுவலகத்தை அணுகவும்.",
+     "link":"https://www.tn.gov.in"},
+]
+
+def govt_schemes(lang="en"):
+    ta = (lang == "ta")
+    return [{"emoji": x["emoji"],
+             "name": x["name_ta"] if ta else x["name_en"],
+             "benefit": x["benefit_ta"] if ta else x["benefit_en"],
+             "apply": x["apply_ta"] if ta else x["apply_en"],
+             "link": x["link"]} for x in GOVT_SCHEMES]
+
+# crop -> (water_en, method_en, frequency_en, critical_en, water_ta, method_ta, frequency_ta, critical_ta)
+IRRIGATION = {
+ "rice": ("High, 1200-1500 mm","Flood / puddled field","Keep 2-5 cm standing water; drain before harvest","Tillering, panicle initiation, flowering",
+          "அதிகம், 1200-1500 மிமீ","வெள்ளப் பாசனம் / சேற்று நிலம்","2-5 செ.மீ நீர் நிற்க வைக்கவும்; அறுவடைக்கு முன் வடிக்கவும்","தூர் பிடித்தல், கதிர் உருவாக்கம், பூக்கும் நிலை"),
+ "maize": ("Medium, 500-800 mm","Furrow / drip","Every 7-10 days, no water stagnation","Knee-high, tasseling, grain filling",
+          "நடுத்தரம், 500-800 மிமீ","பாத்தி / சொட்டு பாசனம்","7-10 நாட்களுக்கு ஒருமுறை, நீர் தேங்கக்கூடாது","முழங்கால் உயரம், பூ மலர்தல், தானியம் நிரம்புதல்"),
+ "chickpea": ("Low, 300-400 mm","Sprinkler / light furrow","1-2 irrigations only if dry","Branching, pod filling",
+          "குறைவு, 300-400 மிமீ","தெளிப்பு / லேசான பாத்தி","வறண்டால் மட்டும் 1-2 பாசனம்","கிளை விடுதல், காய் நிரம்புதல்"),
+ "kidneybeans": ("Medium, 400-500 mm","Furrow / drip","Every 7-8 days, well-drained","Flowering, pod development",
+          "நடுத்தரம், 400-500 மிமீ","பாத்தி / சொட்டு","7-8 நாட்களுக்கு ஒருமுறை, வடிகால் அவசியம்","பூக்கும் நிலை, காய் வளர்ச்சி"),
+ "pigeonpeas": ("Low, 400-600 mm","Furrow, mostly rainfed","Only during long dry spell","Flowering, pod filling",
+          "குறைவு, 400-600 மிமீ","பாத்தி, பெரும்பாலும் மானாவாரி","நீண்ட வறட்சியில் மட்டும்","பூக்கும் நிலை, காய் நிரம்புதல்"),
+ "mothbeans": ("Low, 250-350 mm","Rainfed / sprinkler","Rarely; avoid excess water","Flowering",
+          "குறைவு, 250-350 மிமீ","மானாவாரி / தெளிப்பு","அரிதாக; அதிக நீர் கூடாது","பூக்கும் நிலை"),
+ "mungbean": ("Low, 350-450 mm","Sprinkler / furrow","Every 10-12 days if dry","Flowering, pod filling",
+          "குறைவு, 350-450 மிமீ","தெளிப்பு / பாத்தி","வறண்டால் 10-12 நாட்களுக்கு ஒருமுறை","பூக்கும் நிலை, காய் நிரம்புதல்"),
+ "blackgram": ("Low, 350-450 mm","Sprinkler / furrow","Every 10-12 days if dry","Flowering, pod filling",
+          "குறைவு, 350-450 மிமீ","தெளிப்பு / பாத்தி","வறண்டால் 10-12 நாட்களுக்கு ஒருமுறை","பூக்கும் நிலை, காய் நிரம்புதல்"),
+ "lentil": ("Low, 300-400 mm","Sprinkler / light furrow","1-2 irrigations if dry","Branching, pod filling",
+          "குறைவு, 300-400 மிமீ","தெளிப்பு / லேசான பாத்தி","வறண்டால் 1-2 பாசனம்","கிளை விடுதல், காய் நிரம்புதல்"),
+ "pomegranate": ("Medium, 600-800 mm","Drip (best)","Daily/every 2 days drip, reduce at flowering stress period as advised","Fruit set, fruit growth",
+          "நடுத்தரம், 600-800 மிமீ","சொட்டு பாசனம் (சிறந்தது)","தினமும்/2 நாட்களுக்கு ஒருமுறை சொட்டு","பழம் பிடித்தல், பழ வளர்ச்சி"),
+ "banana": ("High, 1500-2000 mm","Drip / basin","Frequent, keep soil always moist","Bunch emergence, fruit filling",
+          "அதிகம், 1500-2000 மிமீ","சொட்டு / வட்டப் பாத்தி","அடிக்கடி, மண் எப்போதும் ஈரமாக","குலை வெளிவருதல், பழம் நிரம்புதல்"),
+ "mango": ("Medium, 800-1000 mm","Drip / basin","Every 10-15 days in dry season; stop before flowering","Fruit set, fruit growth",
+          "நடுத்தரம், 800-1000 மிமீ","சொட்டு / வட்டப் பாத்தி","வறண்ட காலத்தில் 10-15 நாட்களுக்கு ஒருமுறை; பூக்கும் முன் நிறுத்தவும்","பழம் பிடித்தல், பழ வளர்ச்சி"),
+ "grapes": ("Medium, 600-900 mm","Drip","Regular drip; reduce near harvest for sweetness","Berry set, berry growth",
+          "நடுத்தரம், 600-900 மிமீ","சொட்டு பாசனம்","வழக்கமான சொட்டு; அறுவடை நெருங்கும்போது குறைக்கவும்","பழம் பிடித்தல், பழ வளர்ச்சி"),
+ "watermelon": ("Medium, 400-600 mm","Drip / furrow","Every 5-7 days; reduce near harvest","Vine growth, fruit enlargement",
+          "நடுத்தரம், 400-600 மிமீ","சொட்டு / பாத்தி","5-7 நாட்களுக்கு ஒருமுறை; அறுவடை நெருங்கும்போது குறைக்கவும்","கொடி வளர்ச்சி, பழம் பெரிதாகுதல்"),
+ "muskmelon": ("Medium, 400-550 mm","Drip / furrow","Every 5-7 days; reduce near harvest","Flowering, fruit enlargement",
+          "நடுத்தரம், 400-550 மிமீ","சொட்டு / பாத்தி","5-7 நாட்களுக்கு ஒருமுறை; அறுவடை நெருங்கும்போது குறைக்கவும்","பூக்கும் நிலை, பழம் பெரிதாகுதல்"),
+ "apple": ("Medium, 700-900 mm","Drip / basin","Every 10-14 days in dry season","Fruit set, fruit growth",
+          "நடுத்தரம், 700-900 மிமீ","சொட்டு / வட்டப் பாத்தி","வறண்ட காலத்தில் 10-14 நாட்களுக்கு ஒருமுறை","பழம் பிடித்தல், பழ வளர்ச்சி"),
+ "orange": ("Medium, 900-1100 mm","Drip / basin","Every 7-10 days in dry season","Flowering, fruit growth",
+          "நடுத்தரம், 900-1100 மிமீ","சொட்டு / வட்டப் பாத்தி","வறண்ட காலத்தில் 7-10 நாட்களுக்கு ஒருமுறை","பூக்கும் நிலை, பழ வளர்ச்சி"),
+ "papaya": ("Medium, 1000-1400 mm","Drip / basin","Every 4-6 days, no waterlogging","Flowering, fruit growth",
+          "நடுத்தரம், 1000-1400 மிமீ","சொட்டு / வட்டப் பாத்தி","4-6 நாட்களுக்கு ஒருமுறை, நீர் தேங்கக்கூடாது","பூக்கும் நிலை, பழ வளர்ச்சி"),
+ "coconut": ("High, 1300-1600 mm","Basin / drip","Every 4-7 days in summer, mulching helps","Year-round; summer is critical",
+          "அதிகம், 1300-1600 மிமீ","வட்டப் பாத்தி / சொட்டு","கோடையில் 4-7 நாட்களுக்கு ஒருமுறை, மூடாக்கு உதவும்","ஆண்டு முழுவதும்; கோடை முக்கியம்"),
+ "cotton": ("Medium, 600-900 mm","Furrow / drip","Every 10-14 days, avoid excess at boll opening","Squaring, flowering, boll formation",
+          "நடுத்தரம், 600-900 மிமீ","பாத்தி / சொட்டு","10-14 நாட்களுக்கு ஒருமுறை, காய் வெடிக்கும்போது அதிகம் கூடாது","மொட்டு, பூ, காய் உருவாக்கம்"),
+ "jute": ("High, 1200-1500 mm","Flood / furrow","Keep soil moist, high humidity needed","Early growth, fibre stage",
+          "அதிகம், 1200-1500 மிமீ","வெள்ள / பாத்தி பாசனம்","மண் ஈரமாக, அதிக ஈரப்பதம் தேவை","ஆரம்ப வளர்ச்சி, நார் நிலை"),
+ "coffee": ("Medium, 1200-1500 mm","Sprinkler / drip","Blossom shower + backing showers in dry season","Flowering, berry development",
+          "நடுத்தரம், 1200-1500 மிமீ","தெளிப்பு / சொட்டு","வறண்ட காலத்தில் பூ மழை + தொடர் பாசனம்","பூக்கும் நிலை, பழ வளர்ச்சி"),
+}
+
+def irrigation_tips(crop_key, lang="en"):
+    row = IRRIGATION.get((crop_key or "").lower())
+    if not row:
+        row = ("Medium","Drip / furrow","Water when topsoil is dry","Flowering stage",
+               "நடுத்தரம்","சொட்டு / பாத்தி","மேல் மண் வறண்டால் நீர் விடவும்","பூக்கும் நிலை")
+    if lang == "ta":
+        return {"water": row[4], "method": row[5], "frequency": row[6], "critical": row[7]}
+    return {"water": row[0], "method": row[1], "frequency": row[2], "critical": row[3]}
+
+
 def render_home(lang, result=None, error=None, form_values=None, soil=None, soil_error=None,
                 weather=None, weather_error=None, leaf=None, leaf_error=None):
     return render_template("index.html", fields=FIELDS, result=result, error=error,
                            form_values=form_values or {}, soil=soil, soil_error=soil_error,
                            weather=weather, weather_error=weather_error,
                            leaf=leaf, leaf_error=leaf_error,
-                           market_prices=market_price_list(),
+                           market_prices=market_price_list(), schemes=govt_schemes(lang),
                            districts=TN_DISTRICTS,
                            lang=lang, t=TEXT[lang],
                            user=current_user())
