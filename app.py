@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v14 (WhatsApp share + PWA app icon)
+Flask Web Application - v15 (Live date/time clock + Dashboard)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
@@ -959,6 +959,49 @@ def irrigation_tips(crop_key, lang="en"):
     return {"water": row[0], "method": row[1], "frequency": row[2], "critical": row[3]}
 
 
+
+def dashboard_stats(lang="en"):
+    """Safe aggregate stats for dashboard; never crash home if DB hiccups."""
+    stats={"total_farmers":0,"total_recommendations":0,"my_recommendations":0,
+           "top_crops":[],"recent":[]}
+    try:
+        from sqlalchemy import func
+        stats["total_farmers"]=db.session.query(func.count(User.id)).scalar() or 0
+        stats["total_recommendations"]=db.session.query(func.count(Prediction.id)).scalar() or 0
+        uid=session.get("user_id")
+        if uid:
+            stats["my_recommendations"]=(db.session.query(func.count(Prediction.id))
+                .filter(Prediction.user_id==uid).scalar() or 0)
+        rows=(db.session.query(Prediction.best_crop, func.count(Prediction.id))
+              .filter(Prediction.best_crop.isnot(None))
+              .group_by(Prediction.best_crop)
+              .order_by(func.count(Prediction.id).desc()).limit(5).all())
+        top=max([c for _,c in rows], default=0) or 1
+        for crop,count in rows:
+            info=CROP_DETAILS.get((crop or "").lower(), ())
+            name=info[1] if lang=="ta" and len(info)>1 else (crop or "").title()
+            stats["top_crops"].append({"crop":name,"count":count,
+                                       "percent":round(count*100/top)})
+        recent=(Prediction.query.order_by(Prediction.created_at.desc()).limit(5).all())
+        for r in recent:
+            info=CROP_DETAILS.get((r.best_crop or "").lower(), ())
+            name=info[1] if lang=="ta" and len(info)>1 else (r.best_crop or "").title()
+            when=""
+            if r.created_at:
+                try:
+                    from zoneinfo import ZoneInfo
+                    dt=r.created_at
+                    if dt.tzinfo is None: dt=dt.replace(tzinfo=timezone.utc)
+                    when=dt.astimezone(ZoneInfo("Asia/Kolkata")).strftime("%d %b %Y, %I:%M %p")
+                except Exception:
+                    when=r.created_at.strftime("%d %b %Y")
+            stats["recent"].append({"crop":name,"confidence":r.best_confidence,"when":when})
+    except Exception as exc:
+        print(f"Dashboard stats failed: {exc}")
+        db.session.rollback()
+    return stats
+
+
 def render_home(lang, result=None, error=None, form_values=None, soil=None, soil_error=None,
                 weather=None, weather_error=None, leaf=None, leaf_error=None):
     return render_template("index.html", fields=FIELDS, result=result, error=error,
@@ -966,7 +1009,7 @@ def render_home(lang, result=None, error=None, form_values=None, soil=None, soil
                            weather=weather, weather_error=weather_error,
                            leaf=leaf, leaf_error=leaf_error,
                            market_prices=market_price_list(), schemes=govt_schemes(lang),
-                           districts=TN_DISTRICTS,
+                           districts=TN_DISTRICTS, dashboard=dashboard_stats(lang),
                            lang=lang, t=TEXT[lang],
                            user=current_user())
 
