@@ -310,3 +310,18 @@ a{color:var(--green-800)}
 .whatsapp-btn{background:#25d366!important;color:#052e16!important;border-color:#25d366!important}
 .whatsapp-btn:hover{background:#1fb857!important}
 .install-btn{margin-top:16px}
+
+/* v15 live clock + dashboard */
+.live-clock{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:14px;padding:10px 14px;color:#fff}
+.live-clock strong{font-size:1.25rem;letter-spacing:.5px}
+.live-clock small{opacity:.9}
+.dashboard-grid{margin-bottom:8px}
+.dash-title{margin:18px 0 10px;color:#14532d}
+.crop-bars{display:grid;gap:10px}
+.crop-bar-row{display:grid;grid-template-columns:130px 1fr 36px;gap:10px;align-items:center}
+.crop-bar-name{font-weight:600}
+.crop-bar-track{background:#dcfce7;border-radius:999px;height:16px;overflow:hidden}
+.crop-bar-fill{display:block;height:100%;background:linear-gradient(90deg,#16a34a,#65a30d);border-radius:999px;min-width:6px}
+.recent-list{margin:0;padding-left:18px;line-height:1.7}
+.recent-list small{color:#64748b}
+@media(max-width:560px){.crop-bar-row{grid-template-columns:96px 1fr 30px}.live-clock strong{font-size:1.05rem}}
