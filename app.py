@@ -406,7 +406,7 @@ def predict_result(values, lang):
     }
 
 
-# ---------- Soil Photo Analysis (v9) ----------
+# ---------- Soil Photo Analysis (v9) + NPK estimate (v10) ----------
 def analyze_soil_photo(file_bytes, lang="en"):
     """Estimate soil type/moisture from photo colours (Pillow + numpy).
 
@@ -466,6 +466,26 @@ def analyze_soil_photo(file_bytes, lang="en"):
     else:
         tex_en, tex_ta = "Fine / smooth texture", "மென்மையான தன்மை"
 
+    # --- N/P/K/pH estimate ranges by soil type (rule-based, v10) ---
+    # Typical ranges for each soil type; photo colour cannot measure
+    # nutrients exactly, so these are estimates only.
+    npk_ranges = {
+        "Red Soil":          {"N": (50, 80),  "P": (20, 40), "K": (30, 50), "ph": (5.5, 6.5)},
+        "Black Cotton Soil": {"N": (80, 120), "P": (30, 50), "K": (50, 80), "ph": (7.0, 8.0)},
+        "Sandy Soil":        {"N": (20, 40),  "P": (10, 25), "K": (20, 35), "ph": (6.0, 7.0)},
+        "Loamy Soil":        {"N": (70, 100), "P": (35, 55), "K": (40, 60), "ph": (6.0, 7.0)},
+    }
+    ranges = npk_ranges[soil_en]
+    # darker/wetter soil usually holds more nitrogen; very dry/light less
+    n_adj = 5 if val < 0.26 else (-5 if val > 0.52 else 0)
+    estimates = {}
+    for key, (lo, hi) in ranges.items():
+        mid = (lo + hi) / 2
+        if key == "N":
+            mid = min(hi, max(lo, mid + n_adj))
+        estimates[key] = {"low": lo, "high": hi,
+                          "mid": round(mid, 1) if key == "ph" else int(round(mid))}
+
     ta = (lang == "ta")
     return {
         "preview": preview_uri,
@@ -478,6 +498,7 @@ def analyze_soil_photo(file_bytes, lang="en"):
         "rgb": tuple(int(round(c * 255)) for c in (r, g, b)),
         "brightness": round(val * 100),
         "saturation": round(sat * 100),
+        "estimates": estimates,
     }
 
 
@@ -510,7 +531,11 @@ def soil_photo():
                if lang == "en" else
                "இந்த புகைப்படத்தை படிக்க முடியவில்லை. வேறு தெளிவான மண் புகைப்படம் முயற்சிக்கவும்.")
         return render_home(lang, soil_error=msg)
-    return render_home(lang, soil=soil)
+    autofill = {"N": soil["estimates"]["N"]["mid"],
+                "P": soil["estimates"]["P"]["mid"],
+                "K": soil["estimates"]["K"]["mid"],
+                "ph": soil["estimates"]["ph"]["mid"]}
+    return render_home(lang, soil=soil, form_values=autofill)
 
 
 def render_home(lang, result=None, error=None, form_values=None, soil=None, soil_error=None):
