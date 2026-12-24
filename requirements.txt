@@ -7,3 +7,4 @@ gunicorn
 reportlab
 Flask-SQLAlchemy
 psycopg2-binary
+Pillow
