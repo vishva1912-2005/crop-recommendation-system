@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v13 (Govt schemes + Irrigation tips)
+Flask Web Application - v14 (WhatsApp share + PWA app icon)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
@@ -18,6 +18,7 @@ import os
 import re
 import secrets
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
@@ -25,7 +26,7 @@ from functools import wraps
 import joblib
 import numpy as np
 from flask import (Flask, flash, redirect, render_template, request,
-                   send_file, session, url_for)
+                   send_file, send_from_directory, session, url_for)
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -398,7 +399,7 @@ def predict_result(values, lang):
             "confidence": round(float(probabilities[i]) * 100, 2),
             "market": MARKET_PRICES.get(key),
         })
-    return {
+    result = {
         "top3": top3,
         "best_crop": top3[0]["crop"],
         "best": top3[0],
@@ -408,6 +409,30 @@ def predict_result(values, lang):
         "irrigation": irrigation_tips(top3[0]["key"], lang),
         "inputs": values,
     }
+    result["share_text"] = build_share_text(result, lang)
+    result["share_url"] = "https://wa.me/?text=" + urllib.parse.quote(result["share_text"])
+    return result
+
+
+def build_share_text(result, lang):
+    """WhatsApp / copy share text for a recommendation (v14)."""
+    best, qty, market = result["best"], result["fertilizer_qty"], result.get("market")
+    crop = best["crop"] + (f" ({best['tamil']})" if best.get("tamil") else "")
+    if lang == "ta":
+        lines = ["🌾 Smart Crop AI பரிந்துரை",
+                 f"பரிந்துரைக்கப்பட்ட பயிர்: {crop} — {best['confidence']}% நம்பிக்கை",
+                 f"உரம் (ஒரு ஏக்கர் மதிப்பீடு): யூரியா {qty['urea']} kg, DAP {qty['dap']} kg, MOP {qty['mop']} kg"]
+        if market:
+            lines.append(f"சந்தை விலை: ₹{market[0]}–₹{market[1]} / குவிண்டால் (தோராயம்)")
+        lines.append(f"நீங்களும் முயற்சி செய்யுங்கள்: {LIVE_URL}")
+    else:
+        lines = ["🌾 Smart Crop AI Recommendation",
+                 f"Recommended crop: {crop} — {best['confidence']}% confidence",
+                 f"Fertilizer per acre (estimate): Urea {qty['urea']} kg, DAP {qty['dap']} kg, MOP {qty['mop']} kg"]
+        if market:
+            lines.append(f"Market price: ₹{market[0]}–₹{market[1]} per quintal (approx)")
+        lines.append(f"Try it: {LIVE_URL}")
+    return "\n".join(lines)
 
 
 # ---------- Weather auto-fill (v11, Open-Meteo free API, no key) ----------
@@ -1144,6 +1169,21 @@ def logout():
     lang = get_lang(request.args)
     session.pop("user_id", None)
     return redirect(url_for("login", lang=lang))
+
+
+@app.route("/manifest.json")
+def pwa_manifest():
+    return send_from_directory(os.path.join(BASE_DIR, "static"), "manifest.json",
+                               mimetype="application/manifest+json")
+
+
+@app.route("/service-worker.js")
+def pwa_service_worker():
+    resp = send_from_directory(os.path.join(BASE_DIR, "static"), "service-worker.js",
+                               mimetype="application/javascript")
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @app.route("/")
