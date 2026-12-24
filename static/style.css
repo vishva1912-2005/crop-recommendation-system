@@ -303,3 +303,10 @@ a{color:var(--green-800)}
 .scheme-card p{margin:6px 0;font-size:.92rem;line-height:1.5}
 .scheme-link{display:inline-block;margin-top:8px;color:#166534;font-weight:700;text-decoration:none}
 .scheme-link:hover{text-decoration:underline}
+
+/* v14 WhatsApp share + PWA install */
+.share-row{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}
+.share-row .btn{flex:1 1 220px;text-align:center;text-decoration:none}
+.whatsapp-btn{background:#25d366!important;color:#052e16!important;border-color:#25d366!important}
+.whatsapp-btn:hover{background:#1fb857!important}
+.install-btn{margin-top:16px}
