@@ -221,6 +221,18 @@
     <p class="note-box">ℹ️ {% if lang == 'ta' %}இது தோராயமான விலை மட்டுமே. இன்றைய விலைக்கு உள்ளூர் சந்தை / eNAM-இல் சரிபாருங்கள்.{% else %}Indicative price only. Check your local mandi / eNAM for today's price.{% endif %}</p>
     {% endif %}
 
+
+    {% if result.irrigation %}
+    <h3 class="section-title">💧 {% if lang == 'ta' %}பாசன குறிப்புகள்{% else %}Irrigation Tips{% endif %}</h3>
+    <div class="detail-grid">
+      <div class="detail-tile"><span>💧</span><small>{% if lang == 'ta' %}நீர் தேவை{% else %}Water need{% endif %}</small><strong>{{ result.irrigation.water }}</strong></div>
+      <div class="detail-tile"><span>🚿</span><small>{% if lang == 'ta' %}பாசன முறை{% else %}Method{% endif %}</small><strong>{{ result.irrigation.method }}</strong></div>
+      <div class="detail-tile"><span>🗓️</span><small>{% if lang == 'ta' %}எவ்வளவு அடிக்கடி{% else %}Frequency{% endif %}</small><strong>{{ result.irrigation.frequency }}</strong></div>
+      <div class="detail-tile"><span>⭐</span><small>{% if lang == 'ta' %}முக்கிய நிலைகள்{% else %}Critical stages{% endif %}</small><strong>{{ result.irrigation.critical }}</strong></div>
+    </div>
+    <p class="note-box">ℹ️ {% if lang == 'ta' %}பொதுவான வழிகாட்டுதல் மட்டுமே. மண் வகை மற்றும் மழைக்கு ஏற்ப மாற்றி, வேளாண் அலுவலரிடம் உறுதி செய்யுங்கள்.{% else %}General guidance only. Adjust for your soil and rainfall, and confirm with an agriculture officer.{% endif %}</p>
+    {% endif %}
+
     <button type="button" class="btn btn-large voice-btn" id="voice-btn"
       data-lang="{{ 'ta-IN' if lang == 'ta' else 'en-IN' }}"
       data-text="{% if lang == 'ta' %}பரிந்துரைக்கப்பட்ட பயிர் {{ result.best.tamil or result.best_crop }}. நம்பிக்கை {{ result.top3[0].confidence }} சதவீதம். ஒரு ஏக்கருக்கு யூரியா {{ result.fertilizer_qty.urea }} கிலோ, டி ஏ பி {{ result.fertilizer_qty.dap }} கிலோ, எம் ஓ பி {{ result.fertilizer_qty.mop }} கிலோ.{% else %}Recommended crop is {{ result.best_crop }} with {{ result.top3[0].confidence }} percent confidence. Per acre fertilizer estimate: Urea {{ result.fertilizer_qty.urea }} kg, DAP {{ result.fertilizer_qty.dap }} kg, MOP {{ result.fertilizer_qty.mop }} kg.{% endif %}">🔊 {% if lang == 'ta' %}தமிழில் கேளுங்கள்{% else %}Listen{% endif %}</button>
@@ -250,6 +262,49 @@
         </tbody>
       </table>
     </div>
+  </section>
+
+
+  <section class="card schemes-card">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🏛️</span>
+      <div><h2>{% if lang == 'ta' %}அரசு திட்டங்கள்{% else %}Government Schemes for Farmers{% endif %}</h2>
+      <p>{% if lang == 'ta' %}பயன் மற்றும் விண்ணப்பிக்கும் இடம். தகுதி மற்றும் தொகை மாறலாம் — அதிகாரப்பூர்வ இணையதளத்தில் உறுதி செய்யுங்கள்.{% else %}Benefit and where to apply. Eligibility and amounts can change — confirm on the official site.{% endif %}</p></div>
+    </div>
+    <div class="schemes-grid">
+      {% for sc in schemes %}
+      <article class="scheme-card">
+        <h3>{{ sc.emoji }} {{ sc.name }}</h3>
+        <p><strong>{% if lang == 'ta' %}பயன்:{% else %}Benefit:{% endif %}</strong> {{ sc.benefit }}</p>
+        <p><strong>{% if lang == 'ta' %}விண்ணப்பிக்க:{% else %}Where to apply:{% endif %}</strong> {{ sc.apply }}</p>
+        <a class="scheme-link" href="{{ sc.link }}" target="_blank" rel="noopener">🔗 {% if lang == 'ta' %}அதிகாரப்பூர்வ இணையதளம்{% else %}Official website{% endif %}</a>
+      </article>
+      {% endfor %}
+    </div>
+    <p class="note-box">⚠️ {% if lang == 'ta' %}இது பொது தகவல் மட்டுமே. விண்ணப்பிக்கும் முன் அதிகாரப்பூர்வ இணையதளம் / வேளாண் அலுவலகத்தில் தகுதி, தொகை, காலக்கெடுவை உறுதி செய்யுங்கள்.{% else %}General information only. Confirm eligibility, amount and last date on the official site / agriculture office before applying.{% endif %}</p>
+  </section>
+
+  <section class="card irrigation-card">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">💧</span>
+      <div><h2>{% if lang == 'ta' %}பொது பாசன குறிப்புகள்{% else %}General Irrigation Tips{% endif %}</h2>
+      <p>{% if lang == 'ta' %}நீர் சேமிக்கவும் மகசூல் கூட்டவும்{% else %}Save water, improve yield{% endif %}</p></div>
+    </div>
+    <ul class="fertilizer-list">
+      {% if lang == 'ta' %}
+      <li>🌅 காலை அல்லது மாலை நேரத்தில் பாசனம் செய்யுங்கள் — ஆவியாதல் குறையும்.</li>
+      <li>💧 சொட்டு நீர் பாசனம் நீரை 40-60% வரை சேமிக்கும்; மானியம் உண்டு.</li>
+      <li>🌱 மண் மூடாக்கு (mulching) ஈரப்பதத்தை காக்கும், களை குறையும்.</li>
+      <li>🚫 நீர் தேங்க விடாதீர்கள் — வேர் அழுகல் மற்றும் நோய் வரும்.</li>
+      <li>🌧️ மழை வரும் என்றால் பாசனத்தை தள்ளி வைக்கவும்.</li>
+      {% else %}
+      <li>🌅 Irrigate in morning or evening — less evaporation loss.</li>
+      <li>💧 Drip irrigation can save 40-60% water; subsidy is available.</li>
+      <li>🌱 Mulching keeps soil moisture and reduces weeds.</li>
+      <li>🚫 Avoid water stagnation — it causes root rot and disease.</li>
+      <li>🌧️ If rain is expected, postpone irrigation.</li>
+      {% endif %}
+    </ul>
   </section>
 
   <section class="card">
