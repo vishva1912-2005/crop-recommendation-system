@@ -295,3 +295,11 @@ a{color:var(--green-800)}
 .leaf-card .soil-form{margin-top:6px}
 .market-table td:last-child{font-weight:700;white-space:nowrap}
 .voice-btn{margin:14px 0;width:100%}
+
+/* v13 govt schemes + irrigation */
+.schemes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.scheme-card{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:16px}
+.scheme-card h3{margin:0 0 8px;color:#14532d;font-size:1.02rem}
+.scheme-card p{margin:6px 0;font-size:.92rem;line-height:1.5}
+.scheme-link{display:inline-block;margin-top:8px;color:#166534;font-weight:700;text-decoration:none}
+.scheme-link:hover{text-decoration:underline}
