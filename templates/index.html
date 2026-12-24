@@ -83,6 +83,36 @@
   </section>
 
 
+
+  <section class="card leaf-card">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🍃</span>
+      <div><h2>{% if lang == 'ta' %}இலை நோய் பரிசோதனை{% else %}Leaf Disease Check{% endif %}</h2>
+      <p>{% if lang == 'ta' %}இலை புகைப்படம் பதிவேற்றுங்கள் — ஆரோக்கியம் / மஞ்சள் / புள்ளி மதிப்பீடு கிடைக்கும்.{% else %}Upload a leaf photo — get a healthy / yellowing / spots estimate.{% endif %}</p></div>
+    </div>
+    {% if leaf_error %}<div class="toast toast-error" role="alert">⚠️ {{ leaf_error }}</div>{% endif %}
+    <form action="/leaf-photo" method="post" enctype="multipart/form-data" class="soil-form" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <input type="file" name="leaf_photo" accept="image/*" required aria-label="Leaf photo">
+      <button type="submit" class="btn btn-large" data-loading-text="🍃">🍃 {% if lang == 'ta' %}இலையை பரிசோதி{% else %}Check Leaf{% endif %}</button>
+    </form>
+    {% if leaf %}
+    <div class="soil-result">
+      <img class="soil-preview" src="{{ leaf.preview }}" alt="Uploaded leaf photo">
+      <div class="soil-details">
+        <h3>{{ leaf.emoji }} {{ leaf.title }}</h3>
+        <div class="detail-grid">
+          <div class="detail-tile"><span>🟢</span><small>{% if lang == 'ta' %}பச்சை{% else %}Green{% endif %}</small><strong>{{ leaf.green_pct }}%</strong></div>
+          <div class="detail-tile"><span>🟡</span><small>{% if lang == 'ta' %}மஞ்சள்{% else %}Yellow{% endif %}</small><strong>{{ leaf.yellow_pct }}%</strong></div>
+          <div class="detail-tile"><span>🟤</span><small>{% if lang == 'ta' %}பழுப்பு புள்ளி{% else %}Brown spots{% endif %}</small><strong>{{ leaf.brown_pct }}%</strong></div>
+        </div>
+        <p>{{ leaf.advice }}</p>
+        <p class="note-box">⚠️ {% if lang == 'ta' %}இது புகைப்பட நிறத்தை வைத்த மதிப்பீடு மட்டுமே, நோய் உறுதி அல்ல. மருந்து அடிக்கும் முன் வேளாண் அலுவலரிடம் உறுதி செய்யுங்கள்.{% else %}Estimate from photo colour only, not a confirmed diagnosis. Confirm with an agriculture officer before spraying any medicine.{% endif %}</p>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
   <section class="card weather-card">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">🌦️</span>
@@ -182,6 +212,19 @@
     <p class="note-box">ℹ️ {% if lang == 'ta' %}இது மதிப்பீடு மட்டுமே. உரம் இடுவதற்கு முன் மண் பரிசோதனை அறிக்கை மற்றும் வேளாண் அலுவலர் ஆலோசனையை உறுதி செய்யுங்கள்.{% else %}Estimate only. Confirm with your soil test report and agriculture officer before applying fertilizer.{% endif %}</p>
 
 
+
+    {% if result.market %}
+    <h3 class="section-title">💰 {% if lang == 'ta' %}சந்தை விலை (மதிப்பீடு){% else %}Market Price (indicative){% endif %}</h3>
+    <div class="detail-grid">
+      <div class="detail-tile"><span>💰</span><small>{{ result.best_crop }}{% if result.best.tamil %} ({{ result.best.tamil }}){% endif %}</small><strong>₹{{ result.market[0] }} – ₹{{ result.market[1] }}</strong><small>{% if lang == 'ta' %}ஒரு குவிண்டாலுக்கு (100 kg) தோராயமாக{% else %}per quintal (100 kg), approx{% endif %}</small></div>
+    </div>
+    <p class="note-box">ℹ️ {% if lang == 'ta' %}இது தோராயமான விலை மட்டுமே. இன்றைய விலைக்கு உள்ளூர் சந்தை / eNAM-இல் சரிபாருங்கள்.{% else %}Indicative price only. Check your local mandi / eNAM for today's price.{% endif %}</p>
+    {% endif %}
+
+    <button type="button" class="btn btn-large voice-btn" id="voice-btn"
+      data-lang="{{ 'ta-IN' if lang == 'ta' else 'en-IN' }}"
+      data-text="{% if lang == 'ta' %}பரிந்துரைக்கப்பட்ட பயிர் {{ result.best.tamil or result.best_crop }}. நம்பிக்கை {{ result.top3[0].confidence }} சதவீதம். ஒரு ஏக்கருக்கு யூரியா {{ result.fertilizer_qty.urea }} கிலோ, டி ஏ பி {{ result.fertilizer_qty.dap }} கிலோ, எம் ஓ பி {{ result.fertilizer_qty.mop }} கிலோ.{% else %}Recommended crop is {{ result.best_crop }} with {{ result.top3[0].confidence }} percent confidence. Per acre fertilizer estimate: Urea {{ result.fertilizer_qty.urea }} kg, DAP {{ result.fertilizer_qty.dap }} kg, MOP {{ result.fertilizer_qty.mop }} kg.{% endif %}">🔊 {% if lang == 'ta' %}தமிழில் கேளுங்கள்{% else %}Listen{% endif %}</button>
+
     <form action="/download-pdf" method="post" data-loading-form>
       <input type="hidden" name="lang" value="{{ lang }}">
       {% for field, label_en, label_ta, minimum, maximum, unit in fields %}
@@ -191,6 +234,23 @@
     </form>
   </section>
   {% endif %}
+
+
+  <section class="card market-card">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">💰</span>
+      <div><h2>{% if lang == 'ta' %}சந்தை விலை பட்டியல் (மதிப்பீடு){% else %}Market Price List (indicative){% endif %}</h2>
+      <p>{% if lang == 'ta' %}ஒரு குவிண்டாலுக்கு (100 kg) தோராயமான விலை. இன்றைய விலைக்கு உள்ளூர் சந்தை / eNAM சரிபாருங்கள்.{% else %}Approximate price per quintal (100 kg). Check local mandi / eNAM for today's price.{% endif %}</p></div>
+    </div>
+    <div class="table-wrap">
+      <table class="sample-table market-table">
+        <thead><tr><th>{{ t.crop }}</th><th>{% if lang == 'ta' %}விலை ₹/குவிண்டால்{% else %}Price ₹/quintal{% endif %}</th></tr></thead>
+        <tbody>
+          {% for m in market_prices %}<tr><td>{{ m.emoji }} {{ m.crop }}{% if m.tamil %} ({{ m.tamil }}){% endif %}</td><td>₹{{ m.low }} – ₹{{ m.high }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
 
   <section class="card">
     <div class="card-head">
@@ -250,6 +310,23 @@ document.querySelectorAll('[data-loading-form]').forEach(function(form){
       },function(){geo.disabled=false;alert('Location permission denied. District select pannunga.');});
     });
   }
+})();
+</script>
+
+<script>
+(function(){
+  var btn=document.getElementById('voice-btn');
+  if(!btn) return;
+  btn.addEventListener('click',function(){
+    if(!('speechSynthesis' in window)){alert('Voice not supported in this browser');return;}
+    if(window.speechSynthesis.speaking){window.speechSynthesis.cancel();return;}
+    var u=new SpeechSynthesisUtterance(btn.dataset.text);
+    u.lang=btn.dataset.lang; u.rate=0.92;
+    var voices=window.speechSynthesis.getVoices();
+    for(var i=0;i<voices.length;i++){if(voices[i].lang && voices[i].lang.indexOf(u.lang.slice(0,2))===0){u.voice=voices[i];break;}}
+    window.speechSynthesis.speak(u);
+  });
+  if('speechSynthesis' in window){window.speechSynthesis.getVoices();}
 })();
 </script>
 </body>
