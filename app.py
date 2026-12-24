@@ -452,34 +452,84 @@ TN_DISTRICTS = [
 ]
 
 
-def fetch_weather(lat, lon):
-    """Current temp/humidity + last-30-days rainfall total (estimate).
+def _weather_get_json(url, timeout=8):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "SmartCropAI/1.0 (student crop recommendation project)",
+        "Accept": "application/json",
+    })
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
-    Open-Meteo free API, no key. Raises on network/API failure so the
-    route can show a friendly fallback message.
+
+# Tamil Nadu average monthly rainfall (mm) - only used as an estimate when
+# the live rainfall source is rate-limited/unavailable.
+TN_MONTH_RAIN_MM = {1: 20, 2: 20, 3: 35, 4: 50, 5: 90, 6: 60,
+                    7: 90, 8: 110, 9: 110, 10: 180, 11: 180, 12: 90}
+
+
+def fetch_weather(lat, lon):
+    """Current temp/humidity + rainfall estimate, multi-source.
+
+    1) Open-Meteo (best: real last-30-days rainfall). It rate-limits
+       shared IPs (HTTP 429 seen live on Render), so on any failure:
+    2) MET Norway locationforecast (temp/humidity) + TN monthly-normal
+       rainfall estimate, then
+    3) wttr.in as a final fallback.
+    Raises only if every source fails.
     """
-    url = ("https://api.open-meteo.com/v1/forecast"
-           f"?latitude={lat}&longitude={lon}"
-           "&current=temperature_2m,relative_humidity_2m"
-           "&daily=precipitation_sum&past_days=30&forecast_days=1"
-           "&timezone=Asia%2FKolkata")
-    req = urllib.request.Request(url, headers={"User-Agent": "SmartCropAI/1.0"})
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    current = data.get("current") or {}
-    temp = current.get("temperature_2m")
-    humidity = current.get("relative_humidity_2m")
-    daily = (data.get("daily") or {}).get("precipitation_sum") or []
-    rainfall_30d = round(sum(v for v in daily if isinstance(v, (int, float))), 1)
-    if temp is None or humidity is None:
-        raise ValueError("weather data incomplete")
-    return {
-        "temperature": round(float(temp), 1),
-        "humidity": round(float(humidity)),
-        # Dataset rainfall is a seasonal-scale mm value; last-30-days total
-        # is the closest honest estimate. Clamp to form range.
-        "rainfall": max(0, min(400, rainfall_30d)),
-    }
+    errors = []
+    # --- Source 1: Open-Meteo ---
+    try:
+        url = ("https://api.open-meteo.com/v1/forecast"
+               f"?latitude={lat}&longitude={lon}"
+               "&current=temperature_2m,relative_humidity_2m"
+               "&daily=precipitation_sum&past_days=30&forecast_days=1"
+               "&timezone=Asia%2FKolkata")
+        data = _weather_get_json(url, timeout=8)
+        current = data.get("current") or {}
+        temp = current.get("temperature_2m")
+        humidity = current.get("relative_humidity_2m")
+        daily = (data.get("daily") or {}).get("precipitation_sum") or []
+        rainfall_30d = round(sum(v for v in daily if isinstance(v, (int, float))), 1)
+        if temp is None or humidity is None:
+            raise ValueError("open-meteo incomplete")
+        return {"temperature": round(float(temp), 1),
+                "humidity": round(float(humidity)),
+                "rainfall": max(0, min(400, rainfall_30d)),
+                "source": "Open-Meteo"}
+    except Exception as exc:  # 429 rate-limit, timeout, etc.
+        errors.append(f"open-meteo: {type(exc).__name__} {exc}")
+    rainfall_est = TN_MONTH_RAIN_MM.get(datetime.now().month, 80)
+    # --- Source 2: MET Norway ---
+    try:
+        url = ("https://api.met.no/weatherapi/locationforecast/2.0/compact"
+               f"?lat={float(lat):.4f}&lon={float(lon):.4f}")
+        data = _weather_get_json(url, timeout=8)
+        details = data["properties"]["timeseries"][0]["data"]["instant"]["details"]
+        temp = details.get("air_temperature")
+        humidity = details.get("relative_humidity")
+        if temp is None or humidity is None:
+            raise ValueError("met.no incomplete")
+        print("weather fallback met.no; open-meteo failed:", errors, flush=True)
+        return {"temperature": round(float(temp), 1),
+                "humidity": round(float(humidity)),
+                "rainfall": rainfall_est,
+                "source": "MET Norway"}
+    except Exception as exc:
+        errors.append(f"met.no: {type(exc).__name__} {exc}")
+    # --- Source 3: wttr.in ---
+    try:
+        data = _weather_get_json(f"https://wttr.in/{lat},{lon}?format=j1", timeout=8)
+        cur = data["current_condition"][0]
+        print("weather fallback wttr.in; earlier failed:", errors, flush=True)
+        return {"temperature": round(float(cur["temp_C"]), 1),
+                "humidity": round(float(cur["humidity"])),
+                "rainfall": rainfall_est,
+                "source": "wttr.in"}
+    except Exception as exc:
+        errors.append(f"wttr.in: {type(exc).__name__} {exc}")
+    print("weather all sources failed:", errors, flush=True)
+    raise RuntimeError("all weather sources failed: " + "; ".join(errors))
 
 
 # ---------- Fertilizer quantity per acre (v11) ----------
