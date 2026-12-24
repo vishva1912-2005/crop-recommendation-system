@@ -1,13 +1,14 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v7 (Brevo HTTPS OTP + professional UI)
-Features: Register (mobile + email OTP)/Login/Forgot-password email OTP/Logout,
+Flask Web Application - v8 (Mobile + 4-digit PIN login)
+Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
+Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
 (Neon PostgreSQL via DATABASE_URL, SQLite fallback locally),
 Tamil/English toggle, crop details card, PDF report download,
 Top-3 recommendations with confidence, NPK fertilizer suggestion.
 Run local: python app.py  |  Render: gunicorn app:app (PORT env)
-Demo account (panel demo): demo@demo.com / demo1234
+Demo account (panel demo): mobile 9876543210 / PIN 1234
 """
 import io
 import json
@@ -118,13 +119,16 @@ def init_db():
                         "UPDATE otp_codes SET purpose = 'verify' WHERE purpose IS NULL"))
         demo = User.query.filter_by(email="demo@demo.com").first()
         if not demo:
-            db.session.add(User(name="Demo Farmer", email="demo@demo.com", mobile="9999999999",
+            db.session.add(User(name="Demo Farmer", email="demo@demo.com", mobile="9876543210",
                                 is_verified=True,
-                                password_hash=generate_password_hash("demo1234")))
+                                password_hash=generate_password_hash("1234")))
         else:
+            # Migrate old demo (email/password) to mobile + 4-digit PIN.
             demo.is_verified = True
-            if not demo.mobile:
-                demo.mobile = "9999999999"
+            owner = User.query.filter_by(mobile="9876543210").first()
+            if not owner or owner.id == demo.id:
+                demo.mobile = "9876543210"
+            demo.password_hash = generate_password_hash("1234")
         db.session.commit()
 
 
@@ -152,9 +156,9 @@ def send_otp_email(user, code, purpose="verify"):
     if not api_key or not sender_email:
         raise RuntimeError("Brevo not configured: set BREVO_API_KEY and BREVO_SENDER_EMAIL")
     is_reset = purpose == "reset"
-    subject = ("Reset your Crop Recommendation password" if is_reset
+    subject = ("Reset your Crop Recommendation PIN" if is_reset
                else "Your Crop Recommendation OTP")
-    action = "password reset OTP" if is_reset else "email verification OTP"
+    action = "PIN reset OTP" if is_reset else "email verification OTP"
     text = (f"Vanakkam {user.name},\n\nYour {action} is {code}. "
             "It is valid for 10 minutes. Do not share this OTP with anyone.\n\n"
             "AI-Based Crop Recommendation System")
@@ -239,20 +243,20 @@ TEXT = {
         "err_num": "enter a correct number.", "err_range": "enter within range",
         "login": "Login", "register": "Register", "logout": "Logout",
         "history": "My History", "home": "Home", "welcome": "Welcome",
-        "name": "Full Name", "email": "Email", "password": "Password",
+        "name": "Full Name", "email": "Email", "password": "4-digit PIN", "pin": "4-digit PIN",
         "login_title": "🔐 Farmer Login", "register_title": "📝 Create Account",
         "no_account": "New user?", "have_account": "Already have an account?",
-        "demo_hint": "Panel demo: demo@demo.com / demo1234",
+        "demo_hint": "Panel demo: Mobile 9876543210 / PIN 1234",
         "mobile": "Mobile Number (10-digit)", "otp": "Email OTP (4-digit)",
         "verify_title": "✉️ Verify Email OTP", "verify": "Verify OTP",
         "resend": "Resend OTP", "otp_sent": "OTP sent to your email. It is valid for 10 minutes.",
-        "forgot": "Forgot password?", "forgot_title": "🔑 Forgot Password",
-        "forgot_hint": "Enter your registered email. We will send a 4-digit OTP to reset your password.",
-        "send_reset_otp": "Send Reset OTP", "reset_title": "🔐 Reset Password",
+        "forgot": "Forgot PIN?", "forgot_title": "🔑 Forgot PIN",
+        "forgot_hint": "Enter your registered email. We will send a 4-digit OTP to reset your PIN.",
+        "send_reset_otp": "Send Reset OTP", "reset_title": "🔐 Reset PIN",
         "reset_hint": "If this email is registered, a 4-digit OTP has been sent. It is valid for 10 minutes.",
-        "new_password": "New Password", "confirm_password": "Confirm New Password",
-        "reset_password": "Reset Password", "back_login": "Back to Login",
-        "reset_success": "Password changed successfully. Please login with your new password.",
+        "new_password": "New 4-digit PIN", "confirm_password": "Confirm New PIN",
+        "reset_password": "Reset PIN", "back_login": "Back to Login",
+        "reset_success": "PIN changed successfully. Please login with your mobile number and new PIN.",
         "history_title": "🕘 My Recommendation History",
         "history_empty": "No recommendations yet. Try one from the Home page!",
         "date": "Date", "inputs": "Inputs (N-P-K, Temp, Humidity, pH, Rainfall)",
@@ -278,20 +282,20 @@ TEXT = {
         "err_num": "சரியான எண்ணை உள்ளிடுங்கள்.", "err_range": "வரம்புக்குள் உள்ளிடுங்கள்",
         "login": "உள்நுழை", "register": "பதிவு செய்", "logout": "வெளியேறு",
         "history": "என் வரலாறு", "home": "முகப்பு", "welcome": "வணக்கம்",
-        "name": "முழு பெயர்", "email": "மின்னஞ்சல்", "password": "கடவுச்சொல்",
+        "name": "முழு பெயர்", "email": "மின்னஞ்சல்", "password": "4 இலக்க PIN", "pin": "4 இலக்க PIN",
         "login_title": "🔐 விவசாயி உள்நுழைவு", "register_title": "📝 கணக்கை உருவாக்கு",
         "no_account": "புதிய பயனரா?", "have_account": "ஏற்கனவே கணக்கு உள்ளதா?",
-        "demo_hint": "Panel demo: demo@demo.com / demo1234",
+        "demo_hint": "Panel demo: Mobile 9876543210 / PIN 1234",
         "mobile": "கைபேசி எண் (10 இலக்கம்)", "otp": "மின்னஞ்சல் OTP (4 இலக்கம்)",
         "verify_title": "✉️ மின்னஞ்சல் OTP சரிபார்ப்பு", "verify": "OTP சரிபார்",
         "resend": "OTP மீண்டும் அனுப்பு", "otp_sent": "OTP உங்கள் மின்னஞ்சலுக்கு அனுப்பப்பட்டது. 10 நிமிடங்கள் செல்லுபடியாகும்.",
-        "forgot": "கடவுச்சொல் மறந்துவிட்டீர்களா?", "forgot_title": "🔑 கடவுச்சொல் மறந்துவிட்டீர்களா?",
-        "forgot_hint": "பதிவு செய்த மின்னஞ்சலை உள்ளிடுங்கள். கடவுச்சொல்லை மாற்ற 4 இலக்க OTP அனுப்புவோம்.",
-        "send_reset_otp": "Reset OTP அனுப்பு", "reset_title": "🔐 புதிய கடவுச்சொல் அமை",
+        "forgot": "PIN மறந்துவிட்டீர்களா?", "forgot_title": "🔑 PIN மறந்துவிட்டீர்களா?",
+        "forgot_hint": "பதிவு செய்த மின்னஞ்சலை உள்ளிடுங்கள். PIN-ஐ மாற்ற 4 இலக்க OTP அனுப்புவோம்.",
+        "send_reset_otp": "Reset OTP அனுப்பு", "reset_title": "🔐 புதிய PIN அமை",
         "reset_hint": "இந்த மின்னஞ்சல் பதிவு செய்யப்பட்டிருந்தால், 4 இலக்க OTP அனுப்பப்பட்டுள்ளது. 10 நிமிடங்கள் செல்லுபடியாகும்.",
-        "new_password": "புதிய கடவுச்சொல்", "confirm_password": "புதிய கடவுச்சொல்லை மீண்டும் உள்ளிடுங்கள்",
-        "reset_password": "கடவுச்சொல்லை மாற்று", "back_login": "Login பக்கத்திற்குத் திரும்பு",
-        "reset_success": "கடவுச்சொல் வெற்றிகரமாக மாற்றப்பட்டது. புதிய கடவுச்சொல்லுடன் உள்நுழையுங்கள்.",
+        "new_password": "புதிய 4 இலக்க PIN", "confirm_password": "புதிய PIN-ஐ மீண்டும் உள்ளிடுங்கள்",
+        "reset_password": "PIN-ஐ மாற்று", "back_login": "Login பக்கத்திற்குத் திரும்பு",
+        "reset_success": "PIN வெற்றிகரமாக மாற்றப்பட்டது. கைபேசி எண் + புதிய PIN உடன் உள்நுழையுங்கள்.",
         "history_title": "🕘 என் பரிந்துரை வரலாறு",
         "history_empty": "இன்னும் பரிந்துரைகள் இல்லை. முகப்பு பக்கத்தில் முயற்சி செய்யுங்கள்!",
         "date": "தேதி", "inputs": "உள்ளீடுகள் (N-P-K, வெப்பநிலை, ஈரப்பதம், pH, மழை)",
@@ -413,104 +417,39 @@ def register():
         name = (request.form.get("name") or "").strip()
         mobile = normalize_mobile(request.form.get("mobile"))
         email = (request.form.get("email") or "").strip().lower()
-        password = request.form.get("password") or ""
-        existing = User.query.filter_by(email=email).first()
-        if not name or "@" not in email or len(password) < 6:
-            error = ("Name, correct email, and password (minimum 6 characters) required."
-                     if lang == "en" else
-                     "பெயர், சரியான மின்னஞ்சல், கடவுச்சொல் (குறைந்தது 6 எழுத்துகள்) தேவை.")
+        pin = re.sub(r"\D", "", request.form.get("pin") or request.form.get("password") or "")
+        existing_email = User.query.filter_by(email=email).first() if email else None
+        existing_mobile = User.query.filter_by(mobile=mobile).first() if mobile else None
+        reclaim = (existing_email if existing_email and not existing_email.is_verified
+                   and (not existing_mobile or existing_mobile.id == existing_email.id)
+                   else None)
+        if not name or "@" not in email:
+            error = ("Name and correct email required." if lang == "en" else
+                     "பெயர் மற்றும் சரியான மின்னஞ்சல் தேவை.")
         elif not MOBILE_RE.match(mobile):
             error = ("Enter a valid 10-digit Indian mobile number starting with 6-9."
                      if lang == "en" else
                      "6-9 இல் தொடங்கும் சரியான 10 இலக்க இந்திய கைபேசி எண்ணை உள்ளிடுங்கள்.")
-        elif existing and existing.is_verified:
+        elif not re.fullmatch(r"\d{4}", pin):
+            error = ("PIN must be exactly 4 digits." if lang == "en" else
+                     "PIN சரியாக 4 இலக்கங்கள் இருக்க வேண்டும்.")
+        elif existing_email and not reclaim:
             error = ("This email is already registered. Please login." if lang == "en"
                      else "இந்த மின்னஞ்சல் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. உள்நுழையுங்கள்.")
-        elif User.query.filter_by(mobile=mobile).first() and not (
-                existing and existing.mobile == mobile):
-            error = ("This mobile number is already registered." if lang == "en"
-                     else "இந்த கைபேசி எண் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது.")
+        elif existing_mobile and not reclaim:
+            error = ("This mobile number is already registered. Please login." if lang == "en"
+                     else "இந்த கைபேசி எண் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. உள்நுழையுங்கள்.")
         else:
-            if existing:  # unverified: update details and resend OTP
-                user = existing
-                user.name, user.mobile = name, mobile
-                user.password_hash = generate_password_hash(password)
-            else:
-                user = User(name=name, email=email, mobile=mobile, is_verified=False,
-                            password_hash=generate_password_hash(password))
-                db.session.add(user)
-            db.session.commit()
-            session["pending_user_id"] = user.id
-            try:
-                create_and_send_otp(user)
-            except Exception:
-                app.logger.exception("OTP email failed")
-                return render_template("auth.html", mode="verify", lang=lang, t=TEXT[lang],
-                                       error=("Account created, but OTP email could not be sent. "
-                                              "Check Brevo email settings, then Resend OTP."
-                                              if lang == "en" else
-                                              "கணக்கு உருவாக்கப்பட்டது, ஆனால் OTP மின்னஞ்சல் அனுப்ப முடியவில்லை. Brevo மின்னஞ்சல் அமைப்பைச் சரிபார்த்து மீண்டும் அனுப்புங்கள்."),
-                                       user=None, email=user.email)
-            return redirect(url_for("verify_otp", lang=lang))
-    return render_template("auth.html", mode="register", lang=lang, t=TEXT[lang],
-                           error=error, user=None, email="")
-
-
-@app.route("/verify-otp", methods=["GET", "POST"])
-def verify_otp():
-    lang = get_lang(request.form if request.method == "POST" else request.args)
-    user = db.session.get(User, session.get("pending_user_id") or 0)
-    if not user:
-        return redirect(url_for("register", lang=lang))
-    if user.is_verified:
-        session["user_id"] = user.id
-        session.pop("pending_user_id", None)
-        return redirect(url_for("home", lang=lang))
-    error = None
-    if request.method == "POST":
-        code = re.sub(r"\D", "", request.form.get("otp") or "")
-        record = (OtpCode.query.filter_by(user_id=user.id, purpose="verify", used=False)
-                  .order_by(OtpCode.created_at.desc()).first())
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
-        if not record or record.expires_at < now:
-            error = ("OTP expired. Please resend OTP." if lang == "en"
-                     else "OTP காலாவதியானது. மீண்டும் அனுப்புங்கள்.")
-        elif record.attempts >= 5:
-            record.used = True
-            db.session.commit()
-            error = ("Too many wrong attempts. Please resend OTP." if lang == "en"
-                     else "பல தவறான முயற்சிகள். OTP மீண்டும் அனுப்புங்கள்.")
-        elif len(code) != 4 or not check_password_hash(record.code_hash, code):
-            record.attempts += 1
-            db.session.commit()
-            error = ("Wrong OTP. Please check your email and try again." if lang == "en"
-                     else "தவறான OTP. மின்னஞ்சலைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.")
-        else:
-            record.used = True
-            user.is_verified = True
+            user = reclaim or User(email=email)
+            user.name, user.mobile, user.is_verified = name, mobile, True
+            user.password_hash = generate_password_hash(pin)
+            db.session.add(user)
             db.session.commit()
             session["user_id"] = user.id
             session.pop("pending_user_id", None)
             return redirect(url_for("home", lang=lang))
-    return render_template("auth.html", mode="verify", lang=lang, t=TEXT[lang],
-                           error=error, user=None, email=user.email)
-
-
-@app.route("/resend-otp", methods=["POST"])
-def resend_otp():
-    lang = get_lang(request.form)
-    user = db.session.get(User, session.get("pending_user_id") or 0)
-    if not user:
-        return redirect(url_for("register", lang=lang))
-    error = None
-    try:
-        create_and_send_otp(user)
-    except Exception:
-        app.logger.exception("OTP resend failed")
-        error = ("OTP email could not be sent. Check Brevo email settings." if lang == "en"
-                 else "OTP மின்னஞ்சல் அனுப்ப முடியவில்லை. Brevo அமைப்பைச் சரிபார்க்கவும்.")
-    return render_template("auth.html", mode="verify", lang=lang, t=TEXT[lang],
-                           error=error, user=None, email=user.email)
+    return render_template("auth.html", mode="register", lang=lang, t=TEXT[lang],
+                           error=error, user=None, email="")
 
 
 @app.route("/forgot-password", methods=["GET", "POST"])
@@ -526,7 +465,7 @@ def forgot_password():
             try:
                 create_and_send_otp(user, purpose="reset")
             except Exception:
-                app.logger.exception("Password reset OTP email failed")
+                app.logger.exception("PIN reset OTP email failed")
         return redirect(url_for("reset_password", lang=lang))
     return render_template("auth.html", mode="forgot", lang=lang, t=TEXT[lang],
                            error=None, success=None, user=None, email="")
@@ -542,18 +481,18 @@ def reset_password():
     error = None
     if request.method == "POST":
         code = re.sub(r"\D", "", request.form.get("otp") or "")
-        password = request.form.get("password") or ""
-        confirm = request.form.get("confirm_password") or ""
+        password = re.sub(r"\D", "", request.form.get("pin") or request.form.get("password") or "")
+        confirm = re.sub(r"\D", "", request.form.get("confirm_pin") or request.form.get("confirm_password") or "")
         record = None
         if user:
             record = (OtpCode.query.filter_by(
                 user_id=user.id, purpose="reset", used=False)
                 .order_by(OtpCode.created_at.desc()).first())
         now = datetime.now(timezone.utc).replace(tzinfo=None)
-        if len(password) < 6 or password != confirm:
-            error = ("New password must be at least 6 characters and both passwords must match."
+        if not re.fullmatch(r"\d{4}", password) or password != confirm:
+            error = ("New PIN must be exactly 4 digits and both PINs must match."
                      if lang == "en" else
-                     "புதிய கடவுச்சொல் குறைந்தது 6 எழுத்துகள் இருக்க வேண்டும்; இரண்டும் ஒன்றாக இருக்க வேண்டும்.")
+                     "புதிய PIN சரியாக 4 இலக்கங்கள் இருக்க வேண்டும்; இரண்டும் ஒன்றாக இருக்க வேண்டும்.")
         elif not record or record.expires_at < now:
             error = ("OTP expired or invalid. Please request a new OTP."
                      if lang == "en" else
@@ -596,7 +535,7 @@ def resend_reset_otp():
         try:
             create_and_send_otp(user, purpose="reset")
         except Exception:
-            app.logger.exception("Password reset OTP resend failed")
+            app.logger.exception("PIN reset OTP resend failed")
     return redirect(url_for("reset_password", lang=lang))
 
 
@@ -605,24 +544,19 @@ def login():
     lang = get_lang(request.form if request.method == "POST" else request.args)
     error = None
     if request.method == "POST":
-        email = (request.form.get("email") or "").strip().lower()
-        password = request.form.get("password") or ""
-        user = User.query.filter_by(email=email).first()
-        if user and check_password_hash(user.password_hash, password) and not user.is_verified:
-            session["pending_user_id"] = user.id
-            try:
-                create_and_send_otp(user)
-            except Exception:
-                app.logger.exception("OTP email failed on login")
-            return redirect(url_for("verify_otp", lang=lang))
-        if user and check_password_hash(user.password_hash, password):
+        mobile = normalize_mobile(request.form.get("mobile"))
+        pin = re.sub(r"\D", "", request.form.get("pin") or request.form.get("password") or "")
+        user = User.query.filter_by(mobile=mobile).first() if mobile else None
+        if user and re.fullmatch(r"\d{4}", pin) and check_password_hash(user.password_hash, pin):
+            user.is_verified = True
+            db.session.commit()
             session["user_id"] = user.id
             nxt = request.args.get("next") or ""
             if nxt.startswith("/") and not nxt.startswith("//"):
                 return redirect(nxt)
             return redirect(url_for("home", lang=lang))
-        error = ("Wrong email or password." if lang == "en"
-                 else "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறு.")
+        error = ("Wrong mobile number or PIN." if lang == "en"
+                 else "கைபேசி எண் அல்லது PIN தவறு.")
     return render_template("auth.html", mode="login", lang=lang, t=TEXT[lang],
                            error=error, user=None, email="")
 
