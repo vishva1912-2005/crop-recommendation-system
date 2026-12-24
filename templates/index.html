@@ -82,6 +82,32 @@
     {% endif %}
   </section>
 
+
+  <section class="card weather-card">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🌦️</span>
+      <div><h2>{% if lang == 'ta' %}வானிலை தானாக நிரப்பு{% else %}Weather Auto-Fill{% endif %}</h2>
+      <p>{% if lang == 'ta' %}மாவட்டத்தை தேர்வு செய்யுங்கள் — வெப்பநிலை, ஈரப்பதம், மழை அளவு தானாக நிரப்பப்படும்.{% else %}Select your district — temperature, humidity and rainfall fill automatically.{% endif %}</p></div>
+    </div>
+    {% if weather_error %}<div class="toast toast-error" role="alert">⚠️ {{ weather_error }}</div>{% endif %}
+    <form action="/weather" method="post" class="weather-form" id="weather-form" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <input type="hidden" name="lat" id="weather-lat">
+      <input type="hidden" name="lon" id="weather-lon">
+      {% for f in ['N','P','K','ph'] %}<input type="hidden" name="keep_{{ f }}" class="keep-field" data-keep="{{ f }}">{% endfor %}
+      <select name="district" id="weather-district" aria-label="District">
+        <option value="">{% if lang == 'ta' %}— மாவட்டம் தேர்வு செய் —{% else %}— Select district —{% endif %}</option>
+        {% for name, lat, lon in districts %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-large" data-loading-text="🌦️">🌦️ {% if lang == 'ta' %}வானிலை நிரப்பு{% else %}Fill Weather{% endif %}</button>
+      <button type="button" class="btn btn-secondary btn-large" id="weather-geo">📍 {% if lang == 'ta' %}என் இருப்பிடம்{% else %}My Location{% endif %}</button>
+    </form>
+    {% if weather %}
+    <p class="autofill-note">✅ {{ weather.place }}: 🌡️ {{ weather.temperature }}°C · 💧 {{ weather.humidity }}% · 🌧️ {{ weather.rainfall }} mm
+    ({% if lang == 'ta' %}கடந்த 30 நாட்கள் மழை மதிப்பீடு{% else %}last 30 days rainfall estimate{% endif %})</p>
+    {% endif %}
+  </section>
+
   <section class="card form-card">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">🌱</span>
@@ -146,6 +172,16 @@
     </ul>
     <p class="note-box">ℹ️ {{ t.note }}</p>
 
+    <h3 class="section-title">🧺 {% if lang == 'ta' %}உர அளவு (ஒரு ஏக்கருக்கு மதிப்பீடு){% else %}Fertilizer Quantity (per acre estimate){% endif %}</h3>
+    <div class="detail-grid npk-grid">
+      <div class="detail-tile npk-tile"><span>⚪</span><small>Urea</small><strong>{{ result.fertilizer_qty.urea }} kg</strong><small>{% if lang == 'ta' %}ஒரு ஏக்கர்{% else %}per acre{% endif %}</small></div>
+      <div class="detail-tile npk-tile"><span>🟤</span><small>DAP</small><strong>{{ result.fertilizer_qty.dap }} kg</strong><small>{% if lang == 'ta' %}ஒரு ஏக்கர்{% else %}per acre{% endif %}</small></div>
+      <div class="detail-tile npk-tile"><span>🔴</span><small>MOP (Potash)</small><strong>{{ result.fertilizer_qty.mop }} kg</strong><small>{% if lang == 'ta' %}ஒரு ஏக்கர்{% else %}per acre{% endif %}</small></div>
+      <div class="detail-tile npk-tile"><span>🌾</span><small>{% if lang == 'ta' %}பயிர் தேவை N-P-K{% else %}Crop need N-P-K{% endif %}</small><strong>{{ result.fertilizer_qty.need.N }}-{{ result.fertilizer_qty.need.P }}-{{ result.fertilizer_qty.need.K }}</strong><small>kg/ha</small></div>
+    </div>
+    <p class="note-box">ℹ️ {% if lang == 'ta' %}இது மதிப்பீடு மட்டுமே. உரம் இடுவதற்கு முன் மண் பரிசோதனை அறிக்கை மற்றும் வேளாண் அலுவலர் ஆலோசனையை உறுதி செய்யுங்கள்.{% else %}Estimate only. Confirm with your soil test report and agriculture officer before applying fertilizer.{% endif %}</p>
+
+
     <form action="/download-pdf" method="post" data-loading-form>
       <input type="hidden" name="lang" value="{{ lang }}">
       {% for field, label_en, label_ta, minimum, maximum, unit in fields %}
@@ -188,6 +224,33 @@ document.querySelectorAll('[data-loading-form]').forEach(function(form){
     if(btn){btn.disabled=true;btn.classList.add('is-loading');btn.textContent=(btn.dataset.loadingText||'…')+' '+btn.textContent;}
   });
 });
+</script>
+
+<script>
+(function(){
+  var form=document.getElementById('weather-form');
+  if(!form) return;
+  function keepValues(){
+    form.querySelectorAll('.keep-field').forEach(function(h){
+      var src=document.getElementById(h.dataset.keep);
+      if(src) h.value=src.value;
+    });
+  }
+  form.addEventListener('submit',keepValues);
+  var geo=document.getElementById('weather-geo');
+  if(geo){
+    geo.addEventListener('click',function(){
+      if(!navigator.geolocation){alert('Location not supported');return;}
+      geo.disabled=true;
+      navigator.geolocation.getCurrentPosition(function(pos){
+        document.getElementById('weather-lat').value=pos.coords.latitude;
+        document.getElementById('weather-lon').value=pos.coords.longitude;
+        document.getElementById('weather-district').value='';
+        keepValues(); form.submit();
+      },function(){geo.disabled=false;alert('Location permission denied. District select pannunga.');});
+    });
+  }
+})();
 </script>
 </body>
 </html>
