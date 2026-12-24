@@ -48,7 +48,7 @@
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">📸</span>
       <div><h2>{% if lang == 'ta' %}மண் புகைப்பட பகுப்பாய்வு{% else %}Soil Photo Analysis{% endif %}</h2>
-      <p>{% if lang == 'ta' %}மண் புகைப்படம் பதிவேற்றுங்கள் — மண் வகை மற்றும் ஈரப்பதம் மதிப்பீடு கிடைக்கும்.{% else %}Upload a soil photo — get soil type and moisture estimate.{% endif %}</p></div>
+      <p>{% if lang == 'ta' %}மண் புகைப்படம் பதிவேற்றுங்கள் — மண் வகை, ஈரப்பதம், N/P/K/pH மதிப்பீடு கிடைக்கும்.{% else %}Upload a soil photo — get soil type, moisture and N/P/K/pH estimate.{% endif %}</p></div>
     </div>
     {% if soil_error %}<div class="toast toast-error" role="alert">⚠️ {{ soil_error }}</div>{% endif %}
     <form action="/soil-photo" method="post" enctype="multipart/form-data" class="soil-form" data-loading-form>
@@ -68,7 +68,15 @@
           <div class="detail-tile"><span>☀️</span><small>{% if lang == 'ta' %}பிரகாசம்{% else %}Brightness{% endif %}</small><strong>{{ soil.brightness }}%</strong></div>
         </div>
         <p>{{ soil.note }}</p>
-        <p class="note-box">ℹ️ {% if lang == 'ta' %}இது புகைப்பட நிறத்தை வைத்த மதிப்பீடு மட்டுமே. N, P, K, pH சரியான அளவு தெரிய மண் சென்சார் அல்லது ஆய்வக பரிசோதனை தேவை. கீழே NPK மதிப்புகளை கொடுத்து பயிர் பரிந்துரை பெறுங்கள்.{% else %}This is an estimate from photo colour only. Exact N, P, K and pH values need a soil sensor or lab test. Enter the NPK values below to get the crop recommendation.{% endif %}</p>
+        <h4 class="npk-title">🧪 {% if lang == 'ta' %}N / P / K / pH மதிப்பீடு{% else %}Estimated N / P / K / pH{% endif %}</h4>
+        <div class="detail-grid npk-grid">
+          <div class="detail-tile npk-tile"><span>🟢</span><small>Nitrogen (N)</small><strong>~{{ soil.estimates.N.mid }}</strong><small>{{ soil.estimates.N.low }} – {{ soil.estimates.N.high }}</small></div>
+          <div class="detail-tile npk-tile"><span>🟠</span><small>Phosphorus (P)</small><strong>~{{ soil.estimates.P.mid }}</strong><small>{{ soil.estimates.P.low }} – {{ soil.estimates.P.high }}</small></div>
+          <div class="detail-tile npk-tile"><span>🟣</span><small>Potassium (K)</small><strong>~{{ soil.estimates.K.mid }}</strong><small>{{ soil.estimates.K.low }} – {{ soil.estimates.K.high }}</small></div>
+          <div class="detail-tile npk-tile"><span>🧪</span><small>pH</small><strong>~{{ soil.estimates.ph.mid }}</strong><small>{{ soil.estimates.ph.low }} – {{ soil.estimates.ph.high }}</small></div>
+        </div>
+        <p class="autofill-note">✅ {% if lang == 'ta' %}N, P, K, pH மதிப்புகள் கீழே உள்ள படிவத்தில் தானாக நிரப்பப்பட்டுள்ளன. வெப்பநிலை, ஈரப்பதம், மழை அளவை மட்டும் கொடுங்கள்.{% else %}N, P, K and pH are auto-filled in the form below. Just enter temperature, humidity and rainfall.{% endif %}</p>
+        <p class="note-box">ℹ️ {% if lang == 'ta' %}இது புகைப்பட நிறத்தை வைத்த மதிப்பீடு மட்டுமே. N, P, K, pH சரியான அளவு தெரிய மண் சென்சார் அல்லது ஆய்வக பரிசோதனை தேவை. இந்த N/P/K/pH மதிப்புகள் மதிப்பீடு மட்டுமே, கீழே தானாக நிரப்பப்பட்டுள்ளன.{% else %}This is an estimate from photo colour only. Exact N, P, K and pH values need a soil sensor or lab test. These N/P/K/pH values are estimates auto-filled below; exact values need a soil sensor or lab test.{% endif %}</p>
       </div>
     </div>
     {% endif %}
