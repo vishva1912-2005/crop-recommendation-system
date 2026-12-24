@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v11 (Weather auto-fill + Fertilizer quantity)
+Flask Web Application - v12 (Leaf disease check + Market price + Tamil voice)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
@@ -396,6 +396,7 @@ def predict_result(values, lang):
             "crop": key.title(), "key": key, "emoji": emoji, "tamil": tamil,
             "season": season, "water": water, "duration": duration, "tip": tip,
             "confidence": round(float(probabilities[i]) * 100, 2),
+            "market": MARKET_PRICES.get(key),
         })
     return {
         "top3": top3,
@@ -403,6 +404,7 @@ def predict_result(values, lang):
         "best": top3[0],
         "fertilizer": fertilizer_suggestion(values["N"], values["P"], values["K"], lang),
         "fertilizer_qty": fertilizer_quantity(top3[0]["key"], values["N"], values["P"], values["K"]),
+        "market": MARKET_PRICES.get(top3[0]["key"]),
         "inputs": values,
     }
 
@@ -649,11 +651,131 @@ def soil_photo():
     return render_home(lang, soil=soil, form_values=autofill)
 
 
+# ---------- Indicative market prices (v12) ----------
+# Approximate Rs/quintal ranges for guidance only. Actual mandi price
+# changes daily by district/quality; check local mandi / eNAM for today.
+MARKET_PRICES = {
+    "rice": (2200, 2400), "maize": (2100, 2400), "chickpea": (5200, 5800),
+    "kidneybeans": (8000, 10000), "pigeonpeas": (7000, 8000),
+    "mothbeans": (5500, 6500), "mungbean": (8000, 8800),
+    "blackgram": (7000, 7800), "lentil": (6000, 6800),
+    "pomegranate": (8000, 12000), "banana": (1500, 2500),
+    "mango": (4000, 8000), "grapes": (6000, 10000),
+    "watermelon": (800, 1500), "muskmelon": (1500, 2500),
+    "apple": (8000, 14000), "orange": (3000, 5000),
+    "papaya": (1500, 2500), "coconut": (2500, 3500),
+    "cotton": (7000, 8000), "jute": (5000, 6000), "coffee": (18000, 25000),
+}
+
+
+def market_price_list():
+    out = []
+    for key, (emoji, tamil, *_rest) in CROP_DETAILS.items():
+        low, high = MARKET_PRICES.get(key, (0, 0))
+        out.append({"key": key, "crop": key.title(), "emoji": emoji,
+                    "tamil": tamil, "low": low, "high": high})
+    return out
+
+
+# ---------- Leaf disease photo check (v12) ----------
+def analyze_leaf_photo(file_bytes, lang="en"):
+    """Colour-ratio leaf health estimate (Pillow + numpy).
+
+    Green / yellow / brown-spot pixel ratios -> healthy, possible nutrient
+    deficiency yellowing, or possible fungal spots. Estimate only: real
+    disease diagnosis needs field inspection by an agriculture officer.
+    """
+    from PIL import Image
+    img = Image.open(io.BytesIO(file_bytes))
+    img.verify()
+    img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
+    preview = img.copy(); preview.thumbnail((480, 480))
+    buf = io.BytesIO(); preview.save(buf, format="JPEG", quality=80)
+    preview_uri = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    arr = np.asarray(img.resize((200, 200)), dtype=float)
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    green = (g > r + 15) & (g > b + 10) & (g > 60)
+    yellow = (r > 120) & (g > 100) & (b < 130) & (np.abs(r - g) < 70)
+    brown = (r > 50) & (r < 190) & (g < r * 0.78) & (b < g + 10) & ~yellow
+    total = float(arr.shape[0] * arr.shape[1])
+    gp, yp, bp = [round(float(m.sum()) / total * 100, 1) for m in (green, yellow, brown)]
+
+    if bp >= 12 or (bp >= 8 and gp < 60):
+        key, emoji = "spots", "🟤"
+        title_en, title_ta = "Possible fungal / leaf spots", "பூஞ்சை / இலைப் புள்ளி நோய் இருக்கலாம்"
+        advice_en = ("Brown/dark spots are high. Remove badly affected leaves, avoid wetting "
+                     "leaves while watering, and show the plant to an agriculture officer "
+                     "before spraying any fungicide.")
+        advice_ta = ("பழுப்பு/கரும் புள்ளிகள் அதிகம். பாதிக்கப்பட்ட இலைகளை அகற்றுங்கள், "
+                     "இலைகளில் நீர் படாமல் பாசனம் செய்யுங்கள். மருந்து அடிக்கும் முன் "
+                     "வேளாண் அலுவலரிடம் செடியை காட்டுங்கள்.")
+    elif yp >= 25:
+        key, emoji = "yellow", "🟡"
+        title_en, title_ta = "Possible nutrient deficiency (yellowing)", "சத்து குறைபாடு இருக்கலாம் (மஞ்சள் நிறம்)"
+        advice_en = ("Yellowing is high; nitrogen or iron deficiency is possible. Check soil "
+                     "test values, drainage and watering before adding fertilizer.")
+        advice_ta = ("மஞ்சள் நிறம் அதிகம்; நைட்ரஜன் அல்லது இரும்பு சத்து குறைபாடு இருக்கலாம். "
+                     "உரம் இடும் முன் மண் பரிசோதனை, வடிகால், பாசனத்தை சரிபாருங்கள்.")
+    elif gp >= 55 and bp < 8 and yp < 25:
+        key, emoji = "healthy", "🟢"
+        title_en, title_ta = "Leaf looks healthy", "இலை ஆரோக்கியமாக தெரிகிறது"
+        advice_en = "Green colour is dominant. Continue regular watering and field monitoring."
+        advice_ta = "பச்சை நிறம் அதிகம். வழக்கமான பாசனமும் கண்காணிப்பும் தொடருங்கள்."
+    elif yp >= 12:
+        key, emoji = "mild_yellow", "🟡"
+        title_en, title_ta = "Mild yellowing — watch closely", "லேசான மஞ்சள் — கவனமாக கண்காணியுங்கள்"
+        advice_en = "Some yellowing seen. Watch new leaves for a few days and check watering/fertilizer."
+        advice_ta = "சிறிது மஞ்சள் தெரிகிறது. சில நாட்கள் புதிய இலைகளை கவனியுங்கள்; பாசனம்/உரத்தை சரிபாருங்கள்."
+    elif bp >= 5:
+        key, emoji = "mild_spots", "🟤"
+        title_en, title_ta = "Some spots — watch closely", "சிறிது புள்ளிகள் — கவனமாக கண்காணியுங்கள்"
+        advice_en = "A few brown spots seen. Monitor daily; if spots spread, consult an agriculture officer."
+        advice_ta = "சில பழுப்பு புள்ளிகள் தெரிகிறது. தினமும் கவனியுங்கள்; பரவினால் வேளாண் அலுவலரை அணுகுங்கள்."
+    else:
+        key, emoji = "unclear", "❓"
+        title_en, title_ta = "Not clear from this photo", "இந்த புகைப்படத்தில் தெளிவாக தெரியவில்லை"
+        advice_en = "Take a close, clear photo of one leaf in daylight, filling most of the frame."
+        advice_ta = "பகல் வெளிச்சத்தில் ஒரு இலையை நெருக்கமாக, தெளிவாக புகைப்படம் எடுங்கள்."
+    ta = (lang == "ta")
+    return {"preview": preview_uri, "emoji": emoji, "status": key,
+            "title": title_ta if ta else title_en,
+            "advice": advice_ta if ta else advice_en,
+            "green_pct": gp, "yellow_pct": yp, "brown_pct": bp}
+
+
+@app.route("/leaf-photo", methods=["POST"])
+@login_required
+def leaf_photo():
+    lang = get_lang(request.form)
+    upload = request.files.get("leaf_photo")
+    if upload is None or not upload.filename:
+        msg = ("Leaf photo select pannunga." if lang == "en"
+               else "இலை புகைப்படத்தை தேர்வு செய்யுங்கள்.")
+        return render_home(lang, leaf_error=msg)
+    if not upload.filename.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".bmp")):
+        msg = ("JPG / PNG photo mattum upload pannunga." if lang == "en"
+               else "JPG / PNG புகைப்படம் மட்டும் பதிவேற்றுங்கள்.")
+        return render_home(lang, leaf_error=msg)
+    data = upload.read()
+    if len(data) > 8 * 1024 * 1024:
+        return render_home(lang, leaf_error="Photo too large. Maximum 8 MB.")
+    try:
+        leaf = analyze_leaf_photo(data, lang)
+    except Exception:
+        msg = ("Indha photo read panna mudiyala. Vera clear leaf photo try pannunga."
+               if lang == "en" else
+               "இந்த புகைப்படத்தை படிக்க முடியவில்லை. வேறு தெளிவான இலை புகைப்படம் முயற்சிக்கவும்.")
+        return render_home(lang, leaf_error=msg)
+    return render_home(lang, leaf=leaf)
+
+
 def render_home(lang, result=None, error=None, form_values=None, soil=None, soil_error=None,
-                weather=None, weather_error=None):
+                weather=None, weather_error=None, leaf=None, leaf_error=None):
     return render_template("index.html", fields=FIELDS, result=result, error=error,
                            form_values=form_values or {}, soil=soil, soil_error=soil_error,
                            weather=weather, weather_error=weather_error,
+                           leaf=leaf, leaf_error=leaf_error,
+                           market_prices=market_price_list(),
                            districts=TN_DISTRICTS,
                            lang=lang, t=TEXT[lang],
                            user=current_user())
