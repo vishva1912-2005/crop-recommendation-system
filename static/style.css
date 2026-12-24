@@ -271,3 +271,22 @@ a{color:var(--green-800)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+
+/* ---------- Soil Photo Analysis (v9) ---------- */
+.soil-form{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.soil-form input[type=file]{flex:1 1 240px;padding:12px;border:1.5px dashed var(--line,#b9d8c0);border-radius:12px;background:#f7fdf8}
+.soil-result{display:flex;gap:18px;flex-wrap:wrap;margin-top:18px}
+.soil-preview{width:220px;max-width:100%;border-radius:16px;object-fit:cover;box-shadow:0 8px 24px rgba(20,83,45,.18)}
+.soil-details{flex:1 1 300px}
+.soil-details h3{margin:4px 0 12px;color:var(--green-950,#052e16)}
+@media (max-width:560px){.soil-preview{width:100%}}
+
+/* v10 NPK estimate tiles */
+.npk-title{margin:16px 0 10px;color:var(--green-950,#052e16)}
+.npk-grid{margin-bottom:12px}
+.npk-tile strong{font-size:1.25rem}
+.autofill-note{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:10px 14px}
+
+/* v11 weather auto-fill */
+.weather-form{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.weather-form select{flex:1 1 220px;padding:13px;border:1.5px solid var(--line,#b9d8c0);border-radius:12px;background:#f7fdf8;font-size:1rem}
