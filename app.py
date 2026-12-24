@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v8 (Mobile + 4-digit PIN login)
+Flask Web Application - v9 (Soil Photo Analysis + Mobile/PIN login)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
@@ -10,6 +10,8 @@ Top-3 recommendations with confidence, NPK fertilizer suggestion.
 Run local: python app.py  |  Render: gunicorn app:app (PORT env)
 Demo account (panel demo): mobile 9876543210 / PIN 1234
 """
+import base64
+import colorsys
 import io
 import json
 import os
@@ -31,6 +33,7 @@ app = Flask(__name__)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 LIVE_URL = "https://crop-recommendation-system-enxi.onrender.com/"
 
+app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024  # soil photo max 8 MB
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-me-on-render")
 _db_url = os.environ.get("DATABASE_URL", "").strip()
 # Neon gives postgresql:// which SQLAlchemy maps to the psycopg (v3) driver,
@@ -403,9 +406,117 @@ def predict_result(values, lang):
     }
 
 
-def render_home(lang, result=None, error=None, form_values=None):
+# ---------- Soil Photo Analysis (v9) ----------
+def analyze_soil_photo(file_bytes, lang="en"):
+    """Estimate soil type/moisture from photo colours (Pillow + numpy).
+
+    Honest scope: colour-based estimate only. Exact N/P/K/pH cannot be
+    measured from a photo; that needs a soil sensor or lab test.
+    """
+    from PIL import Image
+    img = Image.open(io.BytesIO(file_bytes))
+    img.verify()  # raises on invalid/corrupt image
+    img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
+    # small preview for the result card
+    preview = img.copy()
+    preview.thumbnail((480, 480))
+    buf = io.BytesIO()
+    preview.save(buf, format="JPEG", quality=80)
+    preview_uri = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+    small = img.resize((160, 160))
+    arr = np.asarray(small, dtype=float) / 255.0
+    r, g, b = [float(arr[:, :, i].mean()) for i in range(3)]
+    hue, sat, val = colorsys.rgb_to_hsv(r, g, b)  # val = brightness
+    gray = arr.mean(axis=2)
+    texture_score = float(np.abs(np.gradient(gray)[0]).mean() +
+                          np.abs(np.gradient(gray)[1]).mean())
+
+    # --- soil type estimate from colour ---
+    if val < 0.24 and sat < 0.40:
+        soil_en, soil_ta, emoji = "Black Cotton Soil", "கரிசல் மண்", "⬛"
+        note_en = "Dark colour suggests black cotton soil, good moisture holding."
+        note_ta = "கருமை நிறம் கரிசல் மண்ணை குறிக்கிறது, ஈரப்பதம் நன்றாக தங்கும்."
+    elif (hue < 0.09 or hue > 0.94) and sat > 0.58 and r > g > b:
+        soil_en, soil_ta, emoji = "Red Soil", "செம்மண்", "🟥"
+        note_en = "Reddish colour suggests red soil, iron-rich and well drained."
+        note_ta = "சிவப்பு நிறம் செம்மண்ணை குறிக்கிறது, இரும்பு சத்து அதிகம், நீர் வடிகால் நல்லது."
+    elif val > 0.52 and sat < 0.48:
+        soil_en, soil_ta, emoji = "Sandy Soil", "மணல் மண்", "🟨"
+        note_en = "Light colour suggests sandy soil, drains fast, needs more organic manure."
+        note_ta = "வெளிர் நிறம் மணல் மண்ணை குறிக்கிறது, நீர் வேகமாக வடியும், இயற்கை உரம் அதிகம் தேவை."
+    else:
+        soil_en, soil_ta, emoji = "Loamy Soil", "வண்டல் மண்", "🟫"
+        note_en = "Balanced brown colour suggests loamy soil, generally good for most crops."
+        note_ta = "பழுப்பு நிறம் வண்டல் மண்ணை குறிக்கிறது, பெரும்பாலான பயிர்களுக்கு ஏற்றது."
+
+    # --- moisture estimate from darkness ---
+    if val < 0.26:
+        moist_en, moist_ta = "Wet / High moisture", "ஈரம் அதிகம்"
+    elif val < 0.46:
+        moist_en, moist_ta = "Moderate moisture", "நடுத்தர ஈரம்"
+    else:
+        moist_en, moist_ta = "Dry / Low moisture", "ஈரம் குறைவு"
+
+    # --- texture note from image roughness ---
+    if texture_score > 0.055:
+        tex_en, tex_ta = "Coarse / rough texture (stones or clumps visible)", "கரடுமுரடான தன்மை"
+    elif texture_score > 0.028:
+        tex_en, tex_ta = "Medium texture", "நடுத்தர தன்மை"
+    else:
+        tex_en, tex_ta = "Fine / smooth texture", "மென்மையான தன்மை"
+
+    ta = (lang == "ta")
+    return {
+        "preview": preview_uri,
+        "emoji": emoji,
+        "soil_type": soil_ta if ta else soil_en,
+        "soil_type_en": soil_en,
+        "moisture": moist_ta if ta else moist_en,
+        "texture": tex_ta if ta else tex_en,
+        "note": note_ta if ta else note_en,
+        "rgb": tuple(int(round(c * 255)) for c in (r, g, b)),
+        "brightness": round(val * 100),
+        "saturation": round(sat * 100),
+    }
+
+
+@app.errorhandler(413)
+def too_large(_e):
+    return render_home("en", soil_error="Photo too large. Maximum 8 MB photo upload pannunga."), 413
+
+
+@app.route("/soil-photo", methods=["POST"])
+@login_required
+def soil_photo():
+    lang = get_lang(request.form)
+    upload = request.files.get("soil_photo")
+    if upload is None or not upload.filename:
+        msg = ("Soil photo select pannunga." if lang == "en"
+               else "மண் புகைப்படத்தை தேர்வு செய்யுங்கள்.")
+        return render_home(lang, soil_error=msg)
+    allowed = (".jpg", ".jpeg", ".png", ".webp", ".bmp")
+    if not upload.filename.lower().endswith(allowed):
+        msg = ("JPG / PNG photo mattum upload pannunga." if lang == "en"
+               else "JPG / PNG புகைப்படம் மட்டும் பதிவேற்றுங்கள்.")
+        return render_home(lang, soil_error=msg)
+    data = upload.read()
+    if len(data) > 8 * 1024 * 1024:
+        return render_home(lang, soil_error="Photo too large. Maximum 8 MB.")
+    try:
+        soil = analyze_soil_photo(data, lang)
+    except Exception:
+        msg = ("Indha photo read panna mudiyala. Vera clear soil photo try pannunga."
+               if lang == "en" else
+               "இந்த புகைப்படத்தை படிக்க முடியவில்லை. வேறு தெளிவான மண் புகைப்படம் முயற்சிக்கவும்.")
+        return render_home(lang, soil_error=msg)
+    return render_home(lang, soil=soil)
+
+
+def render_home(lang, result=None, error=None, form_values=None, soil=None, soil_error=None):
     return render_template("index.html", fields=FIELDS, result=result, error=error,
-                           form_values=form_values or {}, lang=lang, t=TEXT[lang],
+                           form_values=form_values or {}, soil=soil, soil_error=soil_error,
+                           lang=lang, t=TEXT[lang],
                            user=current_user())
 
 
