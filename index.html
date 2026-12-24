@@ -44,6 +44,36 @@
 </section>
 
 <main class="container">
+  <section class="card soil-card">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">📸</span>
+      <div><h2>{% if lang == 'ta' %}மண் புகைப்பட பகுப்பாய்வு{% else %}Soil Photo Analysis{% endif %}</h2>
+      <p>{% if lang == 'ta' %}மண் புகைப்படம் பதிவேற்றுங்கள் — மண் வகை மற்றும் ஈரப்பதம் மதிப்பீடு கிடைக்கும்.{% else %}Upload a soil photo — get soil type and moisture estimate.{% endif %}</p></div>
+    </div>
+    {% if soil_error %}<div class="toast toast-error" role="alert">⚠️ {{ soil_error }}</div>{% endif %}
+    <form action="/soil-photo" method="post" enctype="multipart/form-data" class="soil-form" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <input type="file" name="soil_photo" accept="image/*" required aria-label="Soil photo">
+      <button type="submit" class="btn btn-large" data-loading-text="📸">📸 {% if lang == 'ta' %}மண்ணை பகுப்பாய்வு செய்{% else %}Analyze Soil Photo{% endif %}</button>
+    </form>
+    {% if soil %}
+    <div class="soil-result">
+      <img class="soil-preview" src="{{ soil.preview }}" alt="Uploaded soil photo">
+      <div class="soil-details">
+        <h3>{{ soil.emoji }} {{ soil.soil_type }}</h3>
+        <div class="detail-grid">
+          <div class="detail-tile"><span>💧</span><small>{% if lang == 'ta' %}ஈரப்பதம்{% else %}Moisture{% endif %}</small><strong>{{ soil.moisture }}</strong></div>
+          <div class="detail-tile"><span>🧱</span><small>{% if lang == 'ta' %}தன்மை{% else %}Texture{% endif %}</small><strong>{{ soil.texture }}</strong></div>
+          <div class="detail-tile"><span>🎨</span><small>RGB</small><strong>{{ soil.rgb[0] }}, {{ soil.rgb[1] }}, {{ soil.rgb[2] }}</strong></div>
+          <div class="detail-tile"><span>☀️</span><small>{% if lang == 'ta' %}பிரகாசம்{% else %}Brightness{% endif %}</small><strong>{{ soil.brightness }}%</strong></div>
+        </div>
+        <p>{{ soil.note }}</p>
+        <p class="note-box">ℹ️ {% if lang == 'ta' %}இது புகைப்பட நிறத்தை வைத்த மதிப்பீடு மட்டுமே. N, P, K, pH சரியான அளவு தெரிய மண் சென்சார் அல்லது ஆய்வக பரிசோதனை தேவை. கீழே NPK மதிப்புகளை கொடுத்து பயிர் பரிந்துரை பெறுங்கள்.{% else %}This is an estimate from photo colour only. Exact N, P, K and pH values need a soil sensor or lab test. Enter the NPK values below to get the crop recommendation.{% endif %}</p>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
   <section class="card form-card">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">🌱</span>
