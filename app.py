@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v9 (Soil Photo Analysis + Mobile/PIN login)
+Flask Web Application - v11 (Weather auto-fill + Fertilizer quantity)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
@@ -402,7 +402,93 @@ def predict_result(values, lang):
         "best_crop": top3[0]["crop"],
         "best": top3[0],
         "fertilizer": fertilizer_suggestion(values["N"], values["P"], values["K"], lang),
+        "fertilizer_qty": fertilizer_quantity(top3[0]["key"], values["N"], values["P"], values["K"]),
         "inputs": values,
+    }
+
+
+# ---------- Weather auto-fill (v11, Open-Meteo free API, no key) ----------
+TN_DISTRICTS = [
+    ("Chennai", 13.08, 80.27), ("Kanchipuram", 12.83, 79.70),
+    ("Tiruvallur", 13.14, 79.91), ("Vellore", 12.92, 79.13),
+    ("Salem", 11.66, 78.15), ("Erode", 11.34, 77.72),
+    ("Coimbatore", 11.02, 76.96), ("Tiruppur", 11.11, 77.34),
+    ("Madurai", 9.93, 78.12), ("Tiruchirappalli", 10.79, 78.70),
+    ("Thanjavur", 10.79, 79.14), ("Tirunelveli", 8.71, 77.76),
+    ("Thoothukudi", 8.76, 78.13), ("Kanyakumari", 8.09, 77.54),
+    ("Dindigul", 10.37, 77.98), ("Karur", 10.96, 78.08),
+    ("Namakkal", 11.22, 78.17), ("Cuddalore", 11.75, 79.77),
+    ("Villupuram", 11.94, 79.49), ("Pudukkottai", 10.38, 78.82),
+    ("Virudhunagar", 9.58, 77.96), ("Sivaganga", 9.84, 78.48),
+    ("Ramanathapuram", 9.36, 78.83), ("Dharmapuri", 12.13, 78.16),
+    ("Krishnagiri", 12.52, 78.21), ("Nilgiris (Ooty)", 11.41, 76.69),
+]
+
+
+def fetch_weather(lat, lon):
+    """Current temp/humidity + last-30-days rainfall total (estimate).
+
+    Open-Meteo free API, no key. Raises on network/API failure so the
+    route can show a friendly fallback message.
+    """
+    url = ("https://api.open-meteo.com/v1/forecast"
+           f"?latitude={lat}&longitude={lon}"
+           "&current=temperature_2m,relative_humidity_2m"
+           "&daily=precipitation_sum&past_days=30&forecast_days=1"
+           "&timezone=Asia%2FKolkata")
+    req = urllib.request.Request(url, headers={"User-Agent": "SmartCropAI/1.0"})
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    current = data.get("current") or {}
+    temp = current.get("temperature_2m")
+    humidity = current.get("relative_humidity_2m")
+    daily = (data.get("daily") or {}).get("precipitation_sum") or []
+    rainfall_30d = round(sum(v for v in daily if isinstance(v, (int, float))), 1)
+    if temp is None or humidity is None:
+        raise ValueError("weather data incomplete")
+    return {
+        "temperature": round(float(temp), 1),
+        "humidity": round(float(humidity)),
+        # Dataset rainfall is a seasonal-scale mm value; last-30-days total
+        # is the closest honest estimate. Clamp to form range.
+        "rainfall": max(0, min(400, rainfall_30d)),
+    }
+
+
+# ---------- Fertilizer quantity per acre (v11) ----------
+# Typical recommended N-P-K dose (kg/ha) per crop, general advisory ranges.
+CROP_NPK_NEED = {
+    "rice": (120, 60, 60), "maize": (150, 75, 75), "chickpea": (25, 50, 25),
+    "kidneybeans": (60, 60, 60), "pigeonpeas": (25, 50, 25),
+    "mothbeans": (20, 40, 20), "mungbean": (25, 50, 25),
+    "blackgram": (25, 50, 25), "lentil": (20, 40, 20),
+    "pomegranate": (120, 60, 60), "banana": (200, 60, 200),
+    "mango": (100, 50, 100), "grapes": (150, 75, 150),
+    "watermelon": (100, 50, 50), "muskmelon": (80, 40, 40),
+    "apple": (100, 50, 100), "orange": (120, 60, 60),
+    "papaya": (150, 75, 75), "coconut": (100, 50, 100),
+    "cotton": (120, 60, 60), "jute": (80, 40, 40), "coffee": (120, 60, 120),
+}
+
+
+def fertilizer_quantity(crop_key, n, p, k):
+    """Per-acre Urea/DAP/MOP estimate from crop need minus soil NPK.
+
+    DAP supplies P (46% P2O5) plus some N (18%); Urea (46% N) covers the
+    remaining N; MOP (60% K2O) covers K. 1 ha = 2.471 acre.
+    """
+    need_n, need_p, need_k = CROP_NPK_NEED.get(crop_key, (100, 50, 50))
+    def_n = max(0.0, need_n - n)
+    def_p = max(0.0, need_p - p)
+    def_k = max(0.0, need_k - k)
+    dap_ha = def_p / 0.46 if def_p else 0.0
+    urea_ha = max(0.0, def_n - dap_ha * 0.18) / 0.46 if def_n else 0.0
+    mop_ha = def_k / 0.60 if def_k else 0.0
+    per_acre = lambda kg_ha: round(kg_ha * 0.4047)
+    return {
+        "need": {"N": need_n, "P": need_p, "K": need_k},
+        "urea": per_acre(urea_ha), "dap": per_acre(dap_ha),
+        "mop": per_acre(mop_ha),
     }
 
 
@@ -538,11 +624,55 @@ def soil_photo():
     return render_home(lang, soil=soil, form_values=autofill)
 
 
-def render_home(lang, result=None, error=None, form_values=None, soil=None, soil_error=None):
+def render_home(lang, result=None, error=None, form_values=None, soil=None, soil_error=None,
+                weather=None, weather_error=None):
     return render_template("index.html", fields=FIELDS, result=result, error=error,
                            form_values=form_values or {}, soil=soil, soil_error=soil_error,
+                           weather=weather, weather_error=weather_error,
+                           districts=TN_DISTRICTS,
                            lang=lang, t=TEXT[lang],
                            user=current_user())
+
+
+
+@app.route("/weather", methods=["POST"])
+@login_required
+def weather_autofill():
+    lang = get_lang(request.form)
+    # Preserve any NPK/pH values already in the form (e.g. soil-photo autofill)
+    preserved = {f: request.form.get("keep_" + f, "") for f in ("N", "P", "K", "ph")}
+    preserved = {k: v for k, v in preserved.items() if v not in ("", None)}
+    district = (request.form.get("district") or "").strip()
+    lat = lon = None
+    place = district
+    for name, dlat, dlon in TN_DISTRICTS:
+        if name == district:
+            lat, lon = dlat, dlon
+            break
+    if lat is None:
+        try:
+            lat = float(request.form.get("lat") or "")
+            lon = float(request.form.get("lon") or "")
+            place = "Your location" if lang == "en" else "உங்கள் இடம்"
+        except ValueError:
+            lat = lon = None
+    if lat is None:
+        msg = ("District select pannunga, illa location button use pannunga."
+               if lang == "en" else
+               "மாவட்டத்தை தேர்வு செய்யுங்கள் அல்லது இருப்பிட பொத்தானை பயன்படுத்துங்கள்.")
+        return render_home(lang, weather_error=msg, form_values=preserved)
+    try:
+        w = fetch_weather(lat, lon)
+    except Exception:
+        msg = ("Weather data ippo kidaikala. Temperature, humidity, rainfall manual-aa enter pannunga."
+               if lang == "en" else
+               "வானிலை தகவல் இப்போது கிடைக்கவில்லை. வெப்பநிலை, ஈரப்பதம், மழை அளவை கையால் உள்ளிடுங்கள்.")
+        return render_home(lang, weather_error=msg, form_values=preserved)
+    w["place"] = place
+    form_values = dict(preserved)
+    form_values.update({"temperature": w["temperature"],
+                        "humidity": w["humidity"], "rainfall": w["rainfall"]})
+    return render_home(lang, weather=w, form_values=form_values)
 
 
 @app.route("/register", methods=["GET", "POST"])
