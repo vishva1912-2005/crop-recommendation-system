@@ -47,11 +47,43 @@
       <span><strong>7</strong> soil &amp; weather features</span>
       <span><strong>99.55%</strong> accuracy</span>
     </div>
+        <div class="live-clock" aria-live="off">
+      <span id="live-date">📅</span>
+      <strong id="live-time">--:--:--</strong>
+      <small>{% if lang == 'ta' %}இந்திய நேரம் (IST){% else %}India Time (IST){% endif %}</small>
+    </div>
     <button type="button" class="btn btn-secondary install-btn" id="install-btn" hidden>📱 {% if lang == 'ta' %}App install செய்யுங்கள்{% else %}Install App{% endif %}</button>
   </div>
 </section>
 
 <main class="container">
+  <section class="card dashboard-card">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">📊</span>
+      <div><h2>{% if lang == 'ta' %}டாஷ்போர்டு{% else %}Dashboard{% endif %}</h2>
+      <p>{% if lang == 'ta' %}விவசாயிகள் மற்றும் பரிந்துரைகள் நிலவரம்{% else %}Farmers and recommendations overview{% endif %}</p></div>
+    </div>
+    <div class="detail-grid dashboard-grid">
+      <div class="detail-tile"><span>👨‍🌾</span><small>{% if lang == 'ta' %}மொத்த விவசாயிகள்{% else %}Total Farmers{% endif %}</small><strong>{{ dashboard.total_farmers }}</strong></div>
+      <div class="detail-tile"><span>🌾</span><small>{% if lang == 'ta' %}மொத்த பரிந்துரைகள்{% else %}Total Recommendations{% endif %}</small><strong>{{ dashboard.total_recommendations }}</strong></div>
+      <div class="detail-tile"><span>🙋</span><small>{% if lang == 'ta' %}என் பரிந்துரைகள்{% else %}My Recommendations{% endif %}</small><strong>{{ dashboard.my_recommendations }}</strong></div>
+    </div>
+    <h3 class="dash-title">🏆 {% if lang == 'ta' %}அதிகம் பரிந்துரைக்கப்பட்ட பயிர்கள்{% else %}Top Recommended Crops{% endif %}</h3>
+    {% if dashboard.top_crops %}
+    <div class="crop-bars">
+      {% for row in dashboard.top_crops %}
+      <div class="crop-bar-row"><span class="crop-bar-name">{{ row.crop }}</span><span class="crop-bar-track"><span class="crop-bar-fill" style="width:{{ row.percent }}%"></span></span><strong>{{ row.count }}</strong></div>
+      {% endfor %}
+    </div>
+    {% else %}<p>{% if lang == 'ta' %}இன்னும் பரிந்துரைகள் இல்லை.{% else %}No recommendations yet.{% endif %}</p>{% endif %}
+    <h3 class="dash-title">🕘 {% if lang == 'ta' %}சமீபத்திய பரிந்துரைகள்{% else %}Recent Recommendations{% endif %}</h3>
+    {% if dashboard.recent %}
+    <ul class="recent-list">
+      {% for row in dashboard.recent %}<li><strong>{{ row.crop }}</strong>{% if row.confidence %} — {{ row.confidence }}%{% endif %}{% if row.when %} <small>{{ row.when }}</small>{% endif %}</li>{% endfor %}
+    </ul>
+    {% else %}<p>{% if lang == 'ta' %}இன்னும் பரிந்துரைகள் இல்லை.{% else %}No recommendations yet.{% endif %}</p>{% endif %}
+  </section>
+
   <section class="card soil-card">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">📸</span>
@@ -414,6 +446,25 @@ document.querySelectorAll('[data-loading-form]').forEach(function(form){
   window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;if(installBtn)installBtn.hidden=false;});
   if(installBtn){installBtn.addEventListener('click',function(){if(!deferred)return;deferred.prompt();deferred.userChoice.then(function(){deferred=null;installBtn.hidden=true;});});}
   if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/service-worker.js').catch(function(){});});}
+})();
+</script>
+<script>
+(function(){
+  var dateEl=document.getElementById('live-date'), timeEl=document.getElementById('live-time');
+  if(!dateEl||!timeEl) return;
+  var lang='{{ lang }}';
+  var locale=(lang==='ta')?'ta-IN':'en-IN';
+  function tick(){
+    var now=new Date();
+    try{
+      dateEl.textContent='📅 '+new Intl.DateTimeFormat(locale,{timeZone:'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(now);
+      timeEl.textContent=new Intl.DateTimeFormat(locale,{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true}).format(now);
+    }catch(e){
+      dateEl.textContent='📅 '+now.toDateString();
+      timeEl.textContent=now.toLocaleTimeString();
+    }
+  }
+  tick(); setInterval(tick,1000);
 })();
 </script>
 </body>
