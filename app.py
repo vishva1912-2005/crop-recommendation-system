@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v17 (Profit calculator + Rain alert)
+Flask Web Application - v18 (Expense tracker + Fertilizer shop locator)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
@@ -66,6 +66,8 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     predictions = db.relationship("Prediction", backref="user", lazy=True,
                                   cascade="all, delete-orphan")
+    expenses = db.relationship("Expense", backref="user", lazy=True,
+                               cascade="all, delete-orphan")
 
 
 class OtpCode(db.Model):
@@ -98,6 +100,17 @@ class Prediction(db.Model):
             return json.loads(self.top3_json or "[]")
         except (ValueError, TypeError):
             return []
+
+
+class Expense(db.Model):
+    __tablename__ = "expenses"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    expense_date = db.Column(db.Date, nullable=False, index=True)
+    category = db.Column(db.String(30), nullable=False, index=True)
+    amount = db.Column(db.Float, nullable=False)
+    note = db.Column(db.String(200), nullable=True)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
 
 def init_db():
@@ -1102,7 +1115,9 @@ def render_home(lang, result=None, error=None, form_values=None, soil=None, soil
                 comparison=None, compare_error=None, pest_result=None,
                 compare_crop1="rice", compare_crop2="maize", pest_crop="rice",
                 profit=None, profit_error=None, profit_inputs=None,
-                rain=None, rain_error=None, rain_district=""):
+                rain=None, rain_error=None, rain_district="",
+                expense_msg=None, expense_error=None, expense_inputs=None,
+                shop=None, shop_error=None, shop_district=""):
     return render_template("index.html", fields=FIELDS, result=result, error=error,
                            form_values=form_values or {}, soil=soil, soil_error=soil_error,
                            weather=weather, weather_error=weather_error,
@@ -1118,6 +1133,13 @@ def render_home(lang, result=None, error=None, form_values=None, soil=None, soil
                            profit_inputs=profit_inputs or {},
                            rain=rain, rain_error=rain_error,
                            rain_district=rain_district,
+                           expenses=expense_summary(lang),
+                           expense_categories=EXPENSE_CATEGORIES,
+                           expense_msg=expense_msg, expense_error=expense_error,
+                           expense_inputs=expense_inputs or {},
+                           today_ist=today_ist().isoformat(),
+                           shop=shop, shop_error=shop_error,
+                           shop_district=shop_district,
                            lang=lang, t=TEXT[lang],
                            user=current_user())
 
@@ -1393,6 +1415,161 @@ def rain_alert_route():
     rain["place"] = district
     return render_home(lang, rain=rain, rain_district=district)
 
+
+
+
+# ---------- Expense tracker + Fertilizer shop locator (v18) ----------
+EXPENSE_CATEGORIES = [
+    ("seed", "Seed", "விதை", "🌱"),
+    ("fertilizer", "Fertilizer", "உரம்", "🧪"),
+    ("pesticide", "Pesticide / Medicine", "பூச்சி மருந்து", "🐛"),
+    ("labour", "Labour", "கூலி", "👨‍🌾"),
+    ("irrigation", "Irrigation / Water", "பாசனம் / நீர்", "💧"),
+    ("transport", "Transport", "போக்குவரத்து", "🚜"),
+    ("other", "Other", "மற்றவை", "🧾"),
+]
+_EXPENSE_LABEL = {key: (en, ta, emoji) for key, en, ta, emoji in EXPENSE_CATEGORIES}
+
+
+def today_ist():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    except Exception:
+        return datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+
+
+def expense_summary(lang="en"):
+    """Current user's expenses only: recent list, grand total, category totals."""
+    empty = {"rows": [], "total": "0", "count": 0, "category_totals": []}
+    user = current_user()
+    if not user:
+        return empty
+    try:
+        rows = (Expense.query.filter_by(user_id=user.id)
+                .order_by(Expense.expense_date.desc(), Expense.id.desc())
+                .limit(100).all())
+        all_rows = Expense.query.filter_by(user_id=user.id).all()
+    except Exception as exc:
+        print(f"Expense summary failed: {exc}")
+        db.session.rollback()
+        return empty
+    ta = (lang == "ta")
+    cat_totals = {}
+    for row in all_rows:
+        cat_totals[row.category] = cat_totals.get(row.category, 0) + (row.amount or 0)
+    category_totals = []
+    for key, total in sorted(cat_totals.items(), key=lambda kv: -kv[1]):
+        en, ta_label, emoji = _EXPENSE_LABEL.get(key, (key.title(), key, "🧾"))
+        category_totals.append({"key": key, "label": ta_label if ta else en,
+                                "emoji": emoji, "total": _money(total)})
+    out_rows = []
+    for row in rows:
+        en, ta_label, emoji = _EXPENSE_LABEL.get(
+            row.category, (row.category.title(), row.category, "🧾"))
+        out_rows.append({
+            "id": row.id,
+            "date": row.expense_date.isoformat() if row.expense_date else "",
+            "category": ta_label if ta else en, "emoji": emoji,
+            "amount": _money(row.amount or 0), "note": row.note or "",
+        })
+    return {"rows": out_rows,
+            "total": _money(sum(r.amount or 0 for r in all_rows)),
+            "count": len(all_rows), "category_totals": category_totals}
+
+
+@app.route("/expenses/add", methods=["POST"])
+@login_required
+def expense_add():
+    lang = get_lang(request.form)
+    ta = (lang == "ta")
+    inputs = {"expense_date": (request.form.get("expense_date") or "").strip(),
+              "category": (request.form.get("category") or "seed").strip().lower(),
+              "amount": (request.form.get("amount") or "").strip(),
+              "note": (request.form.get("note") or "").strip()[:200]}
+    try:
+        exp_date = date.fromisoformat(inputs["expense_date"])
+        amount = float(inputs["amount"])
+    except (ValueError, TypeError):
+        msg = ("தேதி மற்றும் தொகையை சரியாக உள்ளிடுங்கள்." if ta else
+               "Date and amount sariya enter pannunga.")
+        return render_home(lang, expense_error=msg, expense_inputs=inputs)
+    if inputs["category"] not in _EXPENSE_LABEL:
+        inputs["category"] = "other"
+    if not (0 < amount <= 10000000):
+        msg = ("தொகை 0-ஐ விட அதிகமாக இருக்க வேண்டும்." if ta else
+               "Amount 0 vida adhigama irukanum.")
+        return render_home(lang, expense_error=msg, expense_inputs=inputs)
+    db.session.add(Expense(user_id=current_user().id, expense_date=exp_date,
+                           category=inputs["category"], amount=amount,
+                           note=inputs["note"] or None))
+    db.session.commit()
+    msg = "✅ செலவு சேமிக்கப்பட்டது." if ta else "✅ Expense saved."
+    return render_home(lang, expense_msg=msg)
+
+
+@app.route("/expenses/<int:expense_id>/delete", methods=["POST"])
+@login_required
+def expense_delete(expense_id):
+    lang = get_lang(request.form)
+    ta = (lang == "ta")
+    row = Expense.query.filter_by(id=expense_id, user_id=current_user().id).first()
+    if row:
+        db.session.delete(row)
+        db.session.commit()
+        msg = "🗑️ செலவு நீக்கப்பட்டது." if ta else "🗑️ Expense deleted."
+        return render_home(lang, expense_msg=msg)
+    msg = ("அந்த செலவு கிடைக்கவில்லை." if ta else "Andha expense kidaikala.")
+    return render_home(lang, expense_error=msg)
+
+
+def shop_search_links(place_label, query_place, lang="en"):
+    """Google Maps search links only - no invented shop names/prices.
+
+    The farmer sees real nearby shops, distance, ratings and directions
+    in Google Maps itself.
+    """
+    ta = (lang == "ta")
+    searches = [
+        ("🧪", "உரக் கடைகள்" if ta else "Fertilizer shops",
+         f"fertilizer shop near {query_place}"),
+        ("🌾", "வேளாண் உள்ளீட்டு கடைகள்" if ta else "Agriculture input shops",
+         f"agriculture input shop near {query_place}"),
+        ("🌱", "விதை கடைகள்" if ta else "Seed shops",
+         f"seed shop near {query_place}"),
+        ("🐛", "பூச்சி மருந்து கடைகள்" if ta else "Pesticide shops",
+         f"pesticide shop near {query_place}"),
+    ]
+    links = []
+    for emoji, label, query in searches:
+        url = ("https://www.google.com/maps/search/?api=1&query="
+               + urllib.parse.quote(query))
+        links.append({"emoji": emoji, "label": label, "url": url})
+    return {"place": place_label, "links": links}
+
+
+@app.route("/shop-locator", methods=["POST"])
+@login_required
+def shop_locator_route():
+    lang = get_lang(request.form)
+    ta = (lang == "ta")
+    district = (request.form.get("shop_district") or "").strip()
+    if district in {name for name, _lat, _lon in TN_DISTRICTS}:
+        shop = shop_search_links(district, f"{district}, Tamil Nadu", lang)
+        return render_home(lang, shop=shop, shop_district=district)
+    try:
+        lat = float(request.form.get("lat") or "")
+        lon = float(request.form.get("lon") or "")
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError("coords out of range")
+    except ValueError:
+        msg = ("மாவட்டத்தை தேர்வு செய்யுங்கள் அல்லது என் இருப்பிடம் பொத்தானை பயன்படுத்துங்கள்."
+               if ta else
+               "District select pannunga, illa My Location button use pannunga.")
+        return render_home(lang, shop_error=msg, shop_district=district)
+    place = "உங்கள் இருப்பிடம்" if ta else "Your location"
+    shop = shop_search_links(place, f"{lat},{lon}", lang)
+    return render_home(lang, shop=shop, shop_district="")
 
 
 @app.route("/weather", methods=["POST"])
