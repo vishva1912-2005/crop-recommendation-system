@@ -273,6 +273,17 @@
     <p class="note-box">ℹ️ {% if lang == 'ta' %}பொதுவான வழிகாட்டுதல் மட்டுமே. மண் வகை மற்றும் மழைக்கு ஏற்ப மாற்றி, வேளாண் அலுவலரிடம் உறுதி செய்யுங்கள்.{% else %}General guidance only. Adjust for your soil and rainfall, and confirm with an agriculture officer.{% endif %}</p>
     {% endif %}
 
+
+    {% if result.pest %}
+    <h3 class="section-title">🐛 {% if lang == 'ta' %}பூச்சி எச்சரிக்கை{% else %}Pest Alert{% endif %} — {{ result.pest.crop }}</h3>
+    <div class="detail-grid">
+      <div class="detail-tile"><span>🐛</span><small>{% if lang == 'ta' %}பொதுவான பூச்சிகள்{% else %}Common pests{% endif %}</small><strong>{{ result.pest.pests }}</strong></div>
+      <div class="detail-tile"><span>🛡️</span><small>{% if lang == 'ta' %}தடுப்பு{% else %}Prevention{% endif %}</small><strong>{{ result.pest.prevention }}</strong></div>
+      <div class="detail-tile"><span>🗓️</span><small>{% if lang == 'ta' %}இந்த மாத பருவம்{% else %}This month season{% endif %}</small><strong>{{ result.pest.month }} · {{ result.pest.season }}</strong></div>
+    </div>
+    <p class="note-box">⚠️ {% if lang == 'ta' %}பொது எச்சரிக்கை மட்டுமே. மருந்து அடிக்கும் முன் வயலில் பூச்சி அளவை பார்த்து வேளாண் அலுவலரிடம் உறுதி செய்யுங்கள்.{% else %}General alert only. Check pest level in your field and confirm with an agriculture officer before spraying.{% endif %}</p>
+    {% endif %}
+
     <button type="button" class="btn btn-large voice-btn" id="voice-btn"
       data-lang="{{ 'ta-IN' if lang == 'ta' else 'en-IN' }}"
       data-text="{% if lang == 'ta' %}பரிந்துரைக்கப்பட்ட பயிர் {{ result.best.tamil or result.best_crop }}. நம்பிக்கை {{ result.top3[0].confidence }} சதவீதம். ஒரு ஏக்கருக்கு யூரியா {{ result.fertilizer_qty.urea }} கிலோ, டி ஏ பி {{ result.fertilizer_qty.dap }} கிலோ, எம் ஓ பி {{ result.fertilizer_qty.mop }} கிலோ.{% else %}Recommended crop is {{ result.best_crop }} with {{ result.top3[0].confidence }} percent confidence. Per acre fertilizer estimate: Urea {{ result.fertilizer_qty.urea }} kg, DAP {{ result.fertilizer_qty.dap }} kg, MOP {{ result.fertilizer_qty.mop }} kg.{% endif %}">🔊 {% if lang == 'ta' %}தமிழில் கேளுங்கள்{% else %}Listen{% endif %}</button>
@@ -350,6 +361,84 @@
       <li>🌧️ If rain is expected, postpone irrigation.</li>
       {% endif %}
     </ul>
+  </section>
+
+
+  <section class="card season-card" id="season-calendar">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🗓️</span>
+      <div><h2>{% if lang == 'ta' %}பருவ நாட்காட்டி (தமிழ்நாடு){% else %}Season Calendar (Tamil Nadu){% endif %}</h2>
+      <p>{% if lang == 'ta' %}மாதம் வாரியாக ஏற்ற பயிர்கள் — இந்த மாதம் முன்னிலைப்படுத்தப்பட்டுள்ளது.{% else %}Month-wise suitable crops — current month is highlighted.{% endif %}</p></div>
+    </div>
+    <div class="season-grid">
+      {% for m in season_calendar %}
+      <article class="season-month{% if m.is_current %} season-current{% endif %}">
+        <h3>{{ m.name }}{% if m.is_current %} <span class="current-badge">{% if lang == 'ta' %}இந்த மாதம்{% else %}This month{% endif %}</span>{% endif %}</h3>
+        <p class="season-name">{{ m.season }}</p>
+        <p class="season-crops">{{ m.crops|join(' · ') }}</p>
+        <small>{{ m.note }}</small>
+      </article>
+      {% endfor %}
+    </div>
+    <p class="note-box">ℹ️ {% if lang == 'ta' %}பொது வழிகாட்டுதல் மட்டுமே. மாவட்டம், மழை, ரகத்திற்கு ஏற்ப விதைப்பு காலம் மாறும் — வேளாண் அலுவலகத்தில் உறுதி செய்யுங்கள்.{% else %}General guidance only. Sowing windows shift by district, rainfall and variety — confirm with your agriculture office.{% endif %}</p>
+  </section>
+
+  <section class="card compare-card" id="crop-comparison">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">⚖️</span>
+      <div><h2>{% if lang == 'ta' %}பயிர் ஒப்பீடு{% else %}Crop Comparison{% endif %}</h2>
+      <p>{% if lang == 'ta' %}இரண்டு பயிர்களை தேர்வு செய்து பக்கத்தில் பக்கமாக ஒப்பிடுங்கள்.{% else %}Select two crops and compare them side by side.{% endif %}</p></div>
+    </div>
+    {% if compare_error %}<div class="toast toast-error" role="alert">⚠️ {{ compare_error }}</div>{% endif %}
+    <form action="/compare" method="post" class="compare-form" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <select name="crop1" aria-label="Crop 1">{% for c in crop_options %}<option value="{{ c.key }}"{% if c.key == compare_crop1 %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select>
+      <span class="vs-badge">VS</span>
+      <select name="crop2" aria-label="Crop 2">{% for c in crop_options %}<option value="{{ c.key }}"{% if c.key == compare_crop2 %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select>
+      <button type="submit" class="btn btn-large" data-loading-text="⚖️">⚖️ {% if lang == 'ta' %}ஒப்பிடு{% else %}Compare{% endif %}</button>
+    </form>
+    {% if comparison %}
+    <div class="table-wrap">
+      <table class="sample-table compare-table">
+        <thead><tr><th>{% if lang == 'ta' %}விவரம்{% else %}Detail{% endif %}</th>{% for c in comparison %}<th>{{ c.emoji }} {{ c.crop }}{% if lang != 'ta' and c.tamil %} ({{ c.tamil }}){% endif %}</th>{% endfor %}</tr></thead>
+        <tbody>
+          <tr><td>🗓️ {% if lang == 'ta' %}பருவம்{% else %}Season{% endif %}</td>{% for c in comparison %}<td>{{ c.season }}</td>{% endfor %}</tr>
+          <tr><td>💧 {% if lang == 'ta' %}நீர் தேவை{% else %}Water need{% endif %}</td>{% for c in comparison %}<td>{{ c.water }} · {{ c.irrigation.water }}</td>{% endfor %}</tr>
+          <tr><td>⏳ {% if lang == 'ta' %}கால அளவு{% else %}Duration{% endif %}</td>{% for c in comparison %}<td>{{ c.duration }}</td>{% endfor %}</tr>
+          <tr><td>💰 {% if lang == 'ta' %}சந்தை விலை ₹/குவிண்டால்{% else %}Market ₹/quintal{% endif %}</td>{% for c in comparison %}<td>{% if c.market %}₹{{ c.market[0] }} – ₹{{ c.market[1] }}{% else %}-{% endif %}</td>{% endfor %}</tr>
+          <tr><td>🧪 {% if lang == 'ta' %}உர தேவை N-P-K kg/ha{% else %}Fertilizer need N-P-K kg/ha{% endif %}</td>{% for c in comparison %}<td>{{ c.need[0] }}-{{ c.need[1] }}-{{ c.need[2] }}</td>{% endfor %}</tr>
+          <tr><td>🧺 {% if lang == 'ta' %}முழு உரம்/ஏக்கர் மதிப்பீடு{% else %}Full-dose fertilizer/acre est.{% endif %}</td>{% for c in comparison %}<td>Urea {{ c.qty.urea }} kg · DAP {{ c.qty.dap }} kg · MOP {{ c.qty.mop }} kg</td>{% endfor %}</tr>
+          <tr><td>🚿 {% if lang == 'ta' %}பாசன முறை{% else %}Irrigation method{% endif %}</td>{% for c in comparison %}<td>{{ c.irrigation.method }} · {{ c.irrigation.frequency }}</td>{% endfor %}</tr>
+          <tr><td>🐛 {% if lang == 'ta' %}பொதுவான பூச்சிகள்{% else %}Common pests{% endif %}</td>{% for c in comparison %}<td>{{ c.pest.pests }}</td>{% endfor %}</tr>
+          <tr><td>💡 {% if lang == 'ta' %}குறிப்பு{% else %}Tip{% endif %}</td>{% for c in comparison %}<td>{{ c.tip }}</td>{% endfor %}</tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note-box">ℹ️ {% if lang == 'ta' %}விலை மற்றும் உரம் மதிப்பீடு மட்டுமே. உங்கள் மண் பரிசோதனை மற்றும் உள்ளூர் சந்தை விலையை வைத்து முடிவு செய்யுங்கள்.{% else %}Price and fertilizer are estimates only. Decide using your soil test and local mandi price.{% endif %}</p>
+    {% endif %}
+  </section>
+
+  <section class="card pest-card" id="pest-alert">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🐛</span>
+      <div><h2>{% if lang == 'ta' %}பூச்சி எச்சரிக்கை{% else %}Pest Alert{% endif %}</h2>
+      <p>{% if lang == 'ta' %}பயிரை தேர்வு செய்யுங்கள் — பொதுவான பூச்சிகளும் தடுப்பு முறையும் கிடைக்கும்.{% else %}Select a crop — see common pests and prevention.{% endif %}</p></div>
+    </div>
+    <form action="/pest-alert" method="post" class="compare-form" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <select name="pest_crop" aria-label="Crop">{% for c in crop_options %}<option value="{{ c.key }}"{% if c.key == pest_crop %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select>
+      <button type="submit" class="btn btn-large" data-loading-text="🐛">🐛 {% if lang == 'ta' %}பூச்சி விவரம் பார்{% else %}Show Pest Alert{% endif %}</button>
+    </form>
+    {% if pest_result %}
+    <div class="pest-result">
+      <h3>{{ pest_result.emoji }} {{ pest_result.crop }} — {{ pest_result.month }} · {{ pest_result.season }}</h3>
+      <div class="detail-grid">
+        <div class="detail-tile"><span>🐛</span><small>{% if lang == 'ta' %}பொதுவான பூச்சிகள்{% else %}Common pests{% endif %}</small><strong>{{ pest_result.pests }}</strong></div>
+        <div class="detail-tile"><span>🛡️</span><small>{% if lang == 'ta' %}தடுப்பு{% else %}Prevention{% endif %}</small><strong>{{ pest_result.prevention }}</strong></div>
+      </div>
+    </div>
+    {% endif %}
+    <p class="note-box">⚠️ {% if lang == 'ta' %}பொது எச்சரிக்கை மட்டுமே, உங்கள் வயலில் பூச்சி இருக்கிறது என்று அர்த்தம் இல்லை. மருந்து அடிக்கும் முன் வேளாண் அலுவலரிடம் உறுதி செய்யுங்கள்.{% else %}General alert only — it does not mean pests are in your field. Confirm with an agriculture officer before spraying.{% endif %}</p>
   </section>
 
   <section class="card">
