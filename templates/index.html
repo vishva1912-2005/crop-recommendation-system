@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#14532d">
-<meta name="description" content="Smart Crop AI - AI-Based Crop Recommendation System Using Machine Learning. Soil NPK, weather, fertilizer, market price, rain alert and profit calculator for Tamil Nadu farmers.">
-<meta name="keywords" content="crop recommendation, Smart Crop AI, Tamil Nadu farmers, NPK, fertilizer, rain alert, profit calculator">
+<meta name="description" content="Smart Crop AI - AI-Based Crop Recommendation System Using Machine Learning. Soil NPK, weather, fertilizer, market price, rain alert, profit calculator, expense tracker and fertilizer shop locator for Tamil Nadu farmers.">
+<meta name="keywords" content="crop recommendation, Smart Crop AI, Tamil Nadu farmers, NPK, fertilizer, rain alert, profit calculator, expense tracker, fertilizer shop">
 <meta property="og:title" content="Smart Crop AI - Crop Recommendation System">
 <meta property="og:description" content="AI crop recommendation with soil, weather, fertilizer, market price, rain alert and profit calculator for farmers.">
 <meta property="og:type" content="website">
@@ -529,6 +529,86 @@
     <p class="note-box">⚠️ {% if lang == 'ta' %}இது முன்னறிவிப்பு மதிப்பீடு மட்டுமே, மாறலாம். இது IMD எச்சரிக்கை அல்ல — கனமழை நேரத்தில் IMD / உள்ளூர் அறிவிப்பை பின்பற்றுங்கள்.{% else %}Forecast estimate only and can change. This is not an IMD warning — follow IMD / local alerts during heavy rain.{% endif %}</p>
   </section>
 
+
+  <section class="card expense-card" id="expense-tracker">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🧾</span>
+      <div><h2>{% if lang == 'ta' %}செலவு கணக்கு{% else %}Expense Tracker{% endif %}</h2>
+      <p>{% if lang == 'ta' %}தினசரி விவசாய செலவை சேமியுங்கள் — மொத்தம் மற்றும் வகை வாரியாக கிடைக்கும். உங்கள் கணக்கில் மட்டும் தெரியும்.{% else %}Save daily farm expenses — see total and category-wise totals. Visible only in your account.{% endif %}</p></div>
+    </div>
+    {% if expense_msg %}<p class="autofill-note">{{ expense_msg }}</p>{% endif %}
+    {% if expense_error %}<div class="toast toast-error" role="alert">⚠️ {{ expense_error }}</div>{% endif %}
+    <form action="/expenses/add" method="post" class="form-grid expense-form" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <div class="form-group"><label for="expense_date">📅 {% if lang == 'ta' %}தேதி{% else %}Date{% endif %}</label>
+        <input type="date" id="expense_date" name="expense_date" value="{{ expense_inputs.expense_date or today_ist }}" required></div>
+      <div class="form-group"><label for="expense_category">🏷️ {% if lang == 'ta' %}வகை{% else %}Category{% endif %}</label>
+        <select id="expense_category" name="category">
+          {% for key, label_en, label_ta, emoji in expense_categories %}<option value="{{ key }}"{% if key == (expense_inputs.category or 'seed') %} selected{% endif %}>{{ emoji }} {{ label_ta if lang == 'ta' else label_en }}</option>{% endfor %}
+        </select></div>
+      <div class="form-group"><label for="expense_amount">💰 {% if lang == 'ta' %}தொகை (₹){% else %}Amount (₹){% endif %}</label>
+        <input type="number" step="any" min="1" id="expense_amount" name="amount" value="{{ expense_inputs.amount or '' }}" placeholder="e.g. 1500" required></div>
+      <div class="form-group"><label for="expense_note">📝 {% if lang == 'ta' %}குறிப்பு (விருப்பம்){% else %}Note (optional){% endif %}</label>
+        <input type="text" id="expense_note" name="note" maxlength="200" value="{{ expense_inputs.note or '' }}" placeholder="{% if lang == 'ta' %}எ.கா. யூரியா 1 மூட்டை{% else %}e.g. Urea 1 bag{% endif %}"></div>
+      <button type="submit" class="btn btn-large form-submit" data-loading-text="🧾">➕ {% if lang == 'ta' %}செலவு சேர்{% else %}Add Expense{% endif %}</button>
+    </form>
+    <div class="detail-grid expense-summary">
+      <div class="detail-tile"><span>💰</span><small>{% if lang == 'ta' %}மொத்த செலவு{% else %}Total expense{% endif %}</small><strong>₹{{ expenses.total }}</strong></div>
+      <div class="detail-tile"><span>🧾</span><small>{% if lang == 'ta' %}செலவு எண்ணிக்கை{% else %}Expense entries{% endif %}</small><strong>{{ expenses.count }}</strong></div>
+    </div>
+    {% if expenses.category_totals %}
+    <div class="expense-chips">
+      {% for c in expenses.category_totals %}<span class="expense-chip">{{ c.emoji }} {{ c.label }}: <strong>₹{{ c.total }}</strong></span>{% endfor %}
+    </div>
+    {% endif %}
+    {% if expenses.rows %}
+    <div class="table-wrap">
+      <table class="sample-table expense-table">
+        <thead><tr><th>📅 {% if lang == 'ta' %}தேதி{% else %}Date{% endif %}</th><th>🏷️ {% if lang == 'ta' %}வகை{% else %}Category{% endif %}</th><th>💰 {% if lang == 'ta' %}தொகை{% else %}Amount{% endif %}</th><th>📝 {% if lang == 'ta' %}குறிப்பு{% else %}Note{% endif %}</th><th></th></tr></thead>
+        <tbody>
+          {% for row in expenses.rows %}
+          <tr><td>{{ row.date }}</td><td>{{ row.emoji }} {{ row.category }}</td><td><strong>₹{{ row.amount }}</strong></td><td>{{ row.note }}</td>
+          <td><form action="/expenses/{{ row.id }}/delete" method="post" class="delete-form" onsubmit="return confirm('{% if lang == 'ta' %}இந்த செலவை நீக்கவா?{% else %}Delete this expense?{% endif %}')">
+            <input type="hidden" name="lang" value="{{ lang }}">
+            <button type="submit" class="delete-btn" aria-label="Delete">🗑️</button></form></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p>{% if lang == 'ta' %}இன்னும் செலவு சேர்க்கவில்லை. முதல் செலவை மேலே சேருங்கள்.{% else %}No expenses yet. Add your first expense above.{% endif %}</p>
+    {% endif %}
+  </section>
+
+  <section class="card shop-card" id="shop-locator">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🏪</span>
+      <div><h2>{% if lang == 'ta' %}உரக் கடை தேடல்{% else %}Fertilizer Shop Locator{% endif %}</h2>
+      <p>{% if lang == 'ta' %}மாவட்டத்தை தேர்வு செய்யுங்கள் அல்லது உங்கள் இருப்பிடத்தை பயன்படுத்துங்கள் — அருகிலுள்ள கடைகள் Google Maps-இல் திறக்கும்.{% else %}Select your district or use your location — nearby shops open in Google Maps.{% endif %}</p></div>
+    </div>
+    {% if shop_error %}<div class="toast toast-error" role="alert">⚠️ {{ shop_error }}</div>{% endif %}
+    <form action="/shop-locator" method="post" class="weather-form" id="shop-form" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <input type="hidden" name="lat" id="shop-lat">
+      <input type="hidden" name="lon" id="shop-lon">
+      <select name="shop_district" id="shop-district" aria-label="District">
+        <option value="">{% if lang == 'ta' %}— மாவட்டம் தேர்வு செய் —{% else %}— Select district —{% endif %}</option>
+        {% for name, lat, lon in districts %}<option value="{{ name }}"{% if name == shop_district %} selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-large" data-loading-text="🏪">🏪 {% if lang == 'ta' %}கடைகள் தேடு{% else %}Find Shops{% endif %}</button>
+      <button type="button" class="btn btn-secondary btn-large" id="shop-geo">📍 {% if lang == 'ta' %}என் இருப்பிடம்{% else %}My Location{% endif %}</button>
+    </form>
+    {% if shop %}
+    <div class="shop-result">
+      <h3>🏪 {{ shop.place }} — {% if lang == 'ta' %}Google Maps-இல் திறக்கவும்{% else %}Open in Google Maps{% endif %}</h3>
+      <div class="shop-links">
+        {% for link in shop.links %}<a class="btn btn-large shop-link" href="{{ link.url }}" target="_blank" rel="noopener">{{ link.emoji }} {{ link.label }} ↗</a>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    <p class="note-box">ℹ️ {% if lang == 'ta' %}கடை பெயர், தூரம், நேரம் Google Maps-இல் நேரடியாக தெரியும். செல்வதற்கு முன் கடை திறந்திருக்கிறதா, உரம் இருக்கிறதா என்று Maps-இல் உள்ள எண்ணில் அழைத்து உறுதி செய்யுங்கள்.{% else %}Shop name, distance and timings show live in Google Maps. Before going, call the number shown in Maps to confirm the shop is open and fertilizer is in stock.{% endif %}</p>
+  </section>
+
   <section class="card">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">🧪</span>
@@ -651,6 +731,22 @@ document.querySelectorAll('[data-loading-form]').forEach(function(form){
   sel.addEventListener('change',function(){
     var opt=sel.options[sel.selectedIndex];
     if(opt&&opt.dataset.price) price.value=opt.dataset.price;
+  });
+})();
+</script>
+<script>
+(function(){
+  var form=document.getElementById('shop-form'), geo=document.getElementById('shop-geo');
+  if(!form||!geo) return;
+  geo.addEventListener('click',function(){
+    if(!navigator.geolocation){alert('Location not supported');return;}
+    geo.disabled=true;
+    navigator.geolocation.getCurrentPosition(function(pos){
+      document.getElementById('shop-lat').value=pos.coords.latitude;
+      document.getElementById('shop-lon').value=pos.coords.longitude;
+      document.getElementById('shop-district').value='';
+      form.submit();
+    },function(){geo.disabled=false;alert('Location permission denied. District select pannunga.');});
   });
 })();
 </script>
