@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v16 (Season calendar + Pest alert + Crop comparison)
+Flask Web Application - v17 (Profit calculator + Rain alert)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
@@ -25,7 +25,7 @@ from functools import wraps
 
 import joblib
 import numpy as np
-from flask import (Flask, flash, redirect, render_template, request,
+from flask import (Flask, Response, flash, redirect, render_template, request,
                    send_file, send_from_directory, session, url_for)
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -1100,7 +1100,9 @@ def dashboard_stats(lang="en"):
 def render_home(lang, result=None, error=None, form_values=None, soil=None, soil_error=None,
                 weather=None, weather_error=None, leaf=None, leaf_error=None,
                 comparison=None, compare_error=None, pest_result=None,
-                compare_crop1="rice", compare_crop2="maize", pest_crop="rice"):
+                compare_crop1="rice", compare_crop2="maize", pest_crop="rice",
+                profit=None, profit_error=None, profit_inputs=None,
+                rain=None, rain_error=None, rain_district=""):
     return render_template("index.html", fields=FIELDS, result=result, error=error,
                            form_values=form_values or {}, soil=soil, soil_error=soil_error,
                            weather=weather, weather_error=weather_error,
@@ -1112,6 +1114,10 @@ def render_home(lang, result=None, error=None, form_values=None, soil=None, soil
                            comparison=comparison, compare_error=compare_error,
                            pest_result=pest_result, compare_crop1=compare_crop1,
                            compare_crop2=compare_crop2, pest_crop=pest_crop,
+                           profit=profit, profit_error=profit_error,
+                           profit_inputs=profit_inputs or {},
+                           rain=rain, rain_error=rain_error,
+                           rain_district=rain_district,
                            lang=lang, t=TEXT[lang],
                            user=current_user())
 
@@ -1141,6 +1147,251 @@ def pest_alert_route():
     if crop not in CROP_DETAILS:
         crop="rice"
     return render_home(lang, pest_result=pest_alert(crop,lang), pest_crop=crop)
+
+
+
+# ---------- Profit calculator + Rain alert (v17) ----------
+def _money(value):
+    """Indian-style readable rupees, e.g. 1,23,456 (simple grouping)."""
+    value = int(round(float(value)))
+    sign = "-" if value < 0 else ""
+    digits = str(abs(value))
+    if len(digits) <= 3:
+        return sign + digits
+    last3, rest = digits[-3:], digits[:-3]
+    parts = []
+    while len(rest) > 2:
+        parts.insert(0, rest[-2:]); rest = rest[:-2]
+    if rest:
+        parts.insert(0, rest)
+    return sign + ",".join(parts + [last3])
+
+
+def profit_calculation(crop_key, acres, yield_q, price, expenses, lang="en"):
+    """Estimate only: income/expense/profit per acre and total.
+
+    expenses are PER ACRE (seed, fertilizer, labour, other).
+    Real profit changes with actual yield, mandi price and costs.
+    """
+    ta = (lang == "ta")
+    info = CROP_DETAILS.get(crop_key, ("🌱", crop_key.title()))
+    income_acre = yield_q * price
+    expense_acre = sum(expenses.values())
+    profit_acre = income_acre - expense_acre
+    return {
+        "crop_key": crop_key, "emoji": info[0],
+        "crop": info[1] if ta else crop_key.title(),
+        "acres": acres, "yield_q": yield_q, "price": price,
+        "expenses": expenses,
+        "income_acre": _money(income_acre),
+        "expense_acre": _money(expense_acre),
+        "profit_acre": _money(profit_acre),
+        "income_total": _money(income_acre * acres),
+        "expense_total": _money(expense_acre * acres),
+        "profit_total": _money(profit_acre * acres),
+        "is_profit": profit_acre >= 0,
+        "margin_pct": round(profit_acre * 100 / income_acre, 1) if income_acre else 0,
+    }
+
+
+@app.route("/profit", methods=["POST"])
+@login_required
+def profit_route():
+    lang = get_lang(request.form)
+    crop = (request.form.get("profit_crop") or "rice").strip().lower()
+    if crop not in CROP_DETAILS:
+        crop = "rice"
+    raw = {name: (request.form.get(name) or "").strip() for name in
+           ("acres", "yield_q", "price", "seed_cost", "fertilizer_cost",
+            "labour_cost", "other_cost")}
+    inputs = dict(raw); inputs["profit_crop"] = crop
+    try:
+        acres = float(raw["acres"]); yield_q = float(raw["yield_q"])
+        price = float(raw["price"])
+        expenses = {
+            "seed": float(raw["seed_cost"] or 0),
+            "fertilizer": float(raw["fertilizer_cost"] or 0),
+            "labour": float(raw["labour_cost"] or 0),
+            "other": float(raw["other_cost"] or 0),
+        }
+    except ValueError:
+        msg = ("Ella box-layum number mattum enter pannunga." if lang == "en"
+               else "எல்லா பெட்டியிலும் எண் மட்டும் உள்ளிடுங்கள்.")
+        return render_home(lang, profit_error=msg, profit_inputs=inputs)
+    if not (0 < acres <= 1000 and 0 <= yield_q <= 1000 and 0 <= price <= 1000000
+            and all(0 <= v <= 10000000 for v in expenses.values())):
+        msg = ("Value sariya enter pannunga: acre 0 vida adhigam irukanum, "
+               "selavu minus vara koodadhu." if lang == "en" else
+               "மதிப்பை சரியாக உள்ளிடுங்கள்: ஏக்கர் 0-ஐ விட அதிகம் இருக்க வேண்டும், "
+               "செலவு மைனஸ் வரக்கூடாது.")
+        return render_home(lang, profit_error=msg, profit_inputs=inputs)
+    result = profit_calculation(crop, acres, yield_q, price, expenses, lang)
+    return render_home(lang, profit=result, profit_inputs=inputs)
+
+
+_WEEKDAY_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+_WEEKDAY_TA = ["திங்கள்", "செவ்வாய்", "புதன்", "வியாழன்", "வெள்ளி", "சனி", "ஞாயிறு"]
+_MONTH_TA = ["ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்", "ஜூலை",
+             "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்"]
+
+
+def _rain_day_label(day, lang):
+    if lang == "ta":
+        return f"{_WEEKDAY_TA[day.weekday()]}, {day.day} {_MONTH_TA[day.month - 1]}"
+    return day.strftime("%A, %d %b")
+
+
+def _rain_advice(days, lang):
+    ta = (lang == "ta")
+    total = sum(d["mm"] for d in days)
+    max_day = max([d["mm"] for d in days], default=0)
+    max_chance = max([d["chance"] or 0 for d in days], default=0)
+    if max_day >= 20 or total >= 50:
+        level = "heavy"
+        advice = ("கனமழை வாய்ப்பு உள்ளது. வடிகால் சரி செய்யுங்கள், உரம்/மருந்து "
+                  "தெளிப்பதையும் அறுவடையையும் தள்ளி வையுங்கள், பாசனம் வேண்டாம்."
+                  if ta else
+                  "Heavy rain expected. Clear field drainage, postpone fertilizer, "
+                  "spraying and harvest, and do not irrigate.")
+    elif total >= 10 or max_chance >= 60:
+        level = "moderate"
+        advice = ("மழை வாய்ப்பு நல்லது. பாசனத்தை தள்ளி வையுங்கள், உரம் இடுவதற்கு "
+                  "முன் மழை நிலவரம் பாருங்கள், வடிகால் தயாராக வையுங்கள்."
+                  if ta else
+                  "Good rain chance. Postpone irrigation, check rain before "
+                  "applying fertilizer, and keep drainage ready.")
+    elif total > 0 or max_chance >= 30:
+        level = "light"
+        advice = ("லேசான மழை வாய்ப்பு. வழக்கமான பாசனம் தொடரலாம், ஆனால் மண் "
+                  "ஈரம் பார்த்து நீர் விடுங்கள்."
+                  if ta else
+                  "Light rain possible. Continue normal irrigation, but check "
+                  "soil moisture before watering.")
+    else:
+        level = "dry"
+        advice = ("மழை வாய்ப்பு குறைவு. பயிருக்கு தேவையான பாசனம் கொடுங்கள், "
+                  "மூடாக்கு போட்டு ஈரம் காப்பாற்றுங்கள்."
+                  if ta else
+                  "Low rain chance. Give irrigation as the crop needs and use "
+                  "mulching to save soil moisture.")
+    return level, advice, round(total, 1)
+
+
+def fetch_rain_forecast(lat, lon, lang="en"):
+    """Next 3-7 days rain forecast, multi-source like fetch_weather.
+
+    1) Open-Meteo daily precipitation + probability (7 days).
+    2) MET Norway hourly precipitation aggregated by IST date.
+    3) wttr.in (3 days). Raises only if every source fails.
+    Forecast is an estimate and can change; it is not an IMD warning.
+    """
+    errors = []
+    # --- Source 1: Open-Meteo ---
+    try:
+        url = ("https://api.open-meteo.com/v1/forecast"
+               f"?latitude={lat}&longitude={lon}"
+               "&daily=precipitation_sum,precipitation_probability_max"
+               "&forecast_days=7&timezone=Asia%2FKolkata")
+        data = _weather_get_json(url, timeout=8)
+        daily = data.get("daily") or {}
+        dates = daily.get("time") or []
+        sums = daily.get("precipitation_sum") or []
+        chances = daily.get("precipitation_probability_max") or []
+        days = []
+        for i, ds in enumerate(dates[:7]):
+            day = date.fromisoformat(ds)
+            days.append({"label": _rain_day_label(day, lang),
+                         "mm": round(float(sums[i] or 0), 1) if i < len(sums) else 0,
+                         "chance": int(chances[i]) if i < len(chances) and chances[i] is not None else None})
+        if not days:
+            raise ValueError("open-meteo empty forecast")
+        level, advice, total = _rain_advice(days, lang)
+        return {"days": days, "total_mm": total, "level": level,
+                "advice": advice, "source": "Open-Meteo"}
+    except Exception as exc:
+        errors.append(f"open-meteo: {type(exc).__name__} {exc}")
+    # --- Source 2: MET Norway ---
+    try:
+        url = ("https://api.met.no/weatherapi/locationforecast/2.0/compact"
+               f"?lat={float(lat):.4f}&lon={float(lon):.4f}")
+        data = _weather_get_json(url, timeout=8)
+        try:
+            from zoneinfo import ZoneInfo
+            ist = ZoneInfo("Asia/Kolkata")
+        except Exception:
+            ist = timezone(timedelta(hours=5, minutes=30))
+        agg = {}
+        for entry in data["properties"]["timeseries"]:
+            when = datetime.fromisoformat(entry["time"].replace("Z", "+00:00"))
+            day = when.astimezone(ist).date()
+            edata = entry.get("data") or {}
+            nxt = edata.get("next_1_hours") or edata.get("next_6_hours") or {}
+            details = nxt.get("details") or {}
+            mm = details.get("precipitation_amount")
+            if mm is None:
+                continue
+            row = agg.setdefault(day, {"mm": 0.0, "chance": None})
+            row["mm"] += float(mm)
+            chance = details.get("probability_of_precipitation")
+            if chance is not None:
+                row["chance"] = max(row["chance"] or 0, int(round(float(chance))))
+        days = [{"label": _rain_day_label(day, lang), "mm": round(v["mm"], 1),
+                 "chance": v["chance"]}
+                for day, v in sorted(agg.items())[:7]]
+        if not days:
+            raise ValueError("met.no empty forecast")
+        print("rain fallback met.no; open-meteo failed:", errors, flush=True)
+        level, advice, total = _rain_advice(days, lang)
+        return {"days": days, "total_mm": total, "level": level,
+                "advice": advice, "source": "MET Norway"}
+    except Exception as exc:
+        errors.append(f"met.no: {type(exc).__name__} {exc}")
+    # --- Source 3: wttr.in (3 days) ---
+    try:
+        data = _weather_get_json(f"https://wttr.in/{lat},{lon}?format=j1", timeout=8)
+        days = []
+        for row in (data.get("weather") or [])[:3]:
+            day = date.fromisoformat(row["date"])
+            mm = sum(float(h.get("precipMM") or 0) for h in row.get("hourly") or [])
+            chances = [int(h.get("chanceofrain") or 0) for h in row.get("hourly") or []]
+            days.append({"label": _rain_day_label(day, lang), "mm": round(mm, 1),
+                         "chance": max(chances) if chances else None})
+        if not days:
+            raise ValueError("wttr.in empty forecast")
+        print("rain fallback wttr.in; earlier failed:", errors, flush=True)
+        level, advice, total = _rain_advice(days, lang)
+        return {"days": days, "total_mm": total, "level": level,
+                "advice": advice, "source": "wttr.in"}
+    except Exception as exc:
+        errors.append(f"wttr.in: {type(exc).__name__} {exc}")
+    print("rain forecast all sources failed:", errors, flush=True)
+    raise RuntimeError("all rain sources failed: " + "; ".join(errors))
+
+
+@app.route("/rain-alert", methods=["POST"])
+@login_required
+def rain_alert_route():
+    lang = get_lang(request.form)
+    district = (request.form.get("rain_district") or "").strip()
+    lat = lon = None
+    for name, dlat, dlon in TN_DISTRICTS:
+        if name == district:
+            lat, lon = dlat, dlon
+            break
+    if lat is None:
+        msg = ("District select pannunga rain alert paaka." if lang == "en"
+               else "மழை எச்சரிக்கை பார்க்க மாவட்டத்தை தேர்வு செய்யுங்கள்.")
+        return render_home(lang, rain_error=msg, rain_district=district)
+    try:
+        rain = fetch_rain_forecast(lat, lon, lang)
+    except Exception:
+        msg = ("Rain forecast ippo kidaikala. Konja neram kalichu try pannunga, "
+               "illa IMD / local weather paathu mudivu pannunga." if lang == "en" else
+               "மழை முன்னறிவிப்பு இப்போது கிடைக்கவில்லை. சிறிது நேரம் கழித்து "
+               "முயற்சிக்கவும், அல்லது IMD / உள்ளூர் வானிலை பார்த்து முடிவு செய்யுங்கள்.")
+        return render_home(lang, rain_error=msg, rain_district=district)
+    rain["place"] = district
+    return render_home(lang, rain=rain, rain_district=district)
 
 
 
@@ -1341,6 +1592,31 @@ def logout():
     lang = get_lang(request.args)
     session.pop("user_id", None)
     return redirect(url_for("login", lang=lang))
+
+
+
+# --- Google Search Console + SEO (public, no login) ---
+@app.route("/googleb847f4eec35d568c.html")
+def google_site_verification():
+    return Response("google-site-verification: googleb847f4eec35d568c.html",
+                    mimetype="text/html")
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    body = ("User-agent: *\nAllow: /\n"
+            f"Sitemap: {LIVE_URL}sitemap.xml\n")
+    return Response(body, mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    urls = [LIVE_URL, LIVE_URL + "login", LIVE_URL + "register"]
+    items = "".join(f"<url><loc>{u}</loc></url>" for u in urls)
+    body = ('<?xml version="1.0" encoding="UTF-8"?>'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            f"{items}</urlset>")
+    return Response(body, mimetype="application/xml")
 
 
 @app.route("/manifest.json")
