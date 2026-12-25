@@ -344,3 +344,29 @@ a{color:var(--green-800)}
 .pest-result{margin-top:14px}
 .pest-result h3{color:#14532d}
 @media(max-width:560px){.compare-table td:first-child{white-space:normal}}
+
+/* v17 profit calculator + rain alert */
+.profit-form select{width:100%;padding:13px;border:1.5px solid var(--line,#b9d8c0);border-radius:12px;background:#f7fdf8;font-size:1rem}
+.profit-result h3,.rain-result h3{color:#14532d}
+.profit-good{background:#dcfce7!important;border-color:#16a34a!important}
+.profit-bad{background:#fee2e2!important;border-color:#dc2626!important}
+.rain-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}
+.rain-day{background:#eff6ff;border:1px solid #bfdbfe;border-radius:14px;padding:14px;text-align:center}
+.rain-day h4{margin:0 0 8px;color:#1e3a8a;font-size:.95rem}
+.rain-mm{font-size:1.5rem;font-weight:800;color:#0369a1;margin:4px 0}
+.rain-day p{margin:4px 0}
+@media(max-width:560px){.rain-grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}}
+
+
+/* v18 expense tracker + fertilizer shop locator */
+.expense-form select{width:100%;padding:13px;border:1.5px solid var(--line,#b9d8c0);border-radius:12px;background:#f7fdf8;font-size:1rem}
+.expense-summary{margin:14px 0}
+.expense-chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.expense-chip{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:999px;padding:7px 12px;font-size:.92rem}
+.expense-table td{vertical-align:middle}
+.delete-form{margin:0}
+.delete-btn{background:#fee2e2;border:1px solid #fecaca;border-radius:10px;padding:6px 10px;cursor:pointer;font-size:1rem}
+.delete-btn:hover{background:#fecaca}
+.shop-result h3{color:#14532d}
+.shop-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}
+.shop-link{text-align:center;text-decoration:none}
