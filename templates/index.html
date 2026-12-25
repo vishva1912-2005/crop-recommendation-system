@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#14532d">
+<meta name="description" content="Smart Crop AI - AI-Based Crop Recommendation System Using Machine Learning. Soil NPK, weather, fertilizer, market price, rain alert and profit calculator for Tamil Nadu farmers.">
+<meta name="keywords" content="crop recommendation, Smart Crop AI, Tamil Nadu farmers, NPK, fertilizer, rain alert, profit calculator">
+<meta property="og:title" content="Smart Crop AI - Crop Recommendation System">
+<meta property="og:description" content="AI crop recommendation with soil, weather, fertilizer, market price, rain alert and profit calculator for farmers.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://crop-recommendation-system-enxi.onrender.com/">
 <title>{{ t.title }}</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}">
@@ -441,6 +447,88 @@
     <p class="note-box">⚠️ {% if lang == 'ta' %}பொது எச்சரிக்கை மட்டுமே, உங்கள் வயலில் பூச்சி இருக்கிறது என்று அர்த்தம் இல்லை. மருந்து அடிக்கும் முன் வேளாண் அலுவலரிடம் உறுதி செய்யுங்கள்.{% else %}General alert only — it does not mean pests are in your field. Confirm with an agriculture officer before spraying.{% endif %}</p>
   </section>
 
+
+  <section class="card profit-card" id="profit-calculator">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🧮</span>
+      <div><h2>{% if lang == 'ta' %}லாப கணக்கீடு{% else %}Profit Calculator{% endif %}</h2>
+      <p>{% if lang == 'ta' %}பயிர், ஏக்கர், மகசூல், விலை, செலவு கொடுங்கள் — வருமானம், செலவு, லாபம்/நஷ்டம் கிடைக்கும்.{% else %}Enter crop, acres, yield, price and expenses — get income, expense and profit/loss.{% endif %}</p></div>
+    </div>
+    {% if profit_error %}<div class="toast toast-error" role="alert">⚠️ {{ profit_error }}</div>{% endif %}
+    <form action="/profit" method="post" class="form-grid profit-form" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <div class="form-group">
+        <label for="profit_crop">🌾 {% if lang == 'ta' %}பயிர்{% else %}Crop{% endif %}</label>
+        <select name="profit_crop" id="profit_crop">
+          {% for m in market_prices %}<option value="{{ m.key }}" data-price="{{ (m.low + m.high) // 2 }}"{% if m.key == (profit_inputs.profit_crop or 'rice') %} selected{% endif %}>{{ m.emoji }} {{ m.crop }}{% if m.tamil %} ({{ m.tamil }}){% endif %}</option>{% endfor %}
+        </select>
+        <small>{% if lang == 'ta' %}விலை தானாக நிரப்பப்படும், மாற்றலாம்{% else %}Price auto-fills, you can change it{% endif %}</small>
+      </div>
+      <div class="form-group"><label for="acres">📐 {% if lang == 'ta' %}நிலம் (ஏக்கர்){% else %}Land (acres){% endif %}</label>
+        <input type="number" step="any" min="0.01" id="acres" name="acres" value="{{ profit_inputs.acres or 1 }}" required></div>
+      <div class="form-group"><label for="yield_q">🧺 {% if lang == 'ta' %}மகசூல் (குவிண்டால்/ஏக்கர்){% else %}Yield (quintal/acre){% endif %}</label>
+        <input type="number" step="any" min="0" id="yield_q" name="yield_q" value="{{ profit_inputs.yield_q or 20 }}" required></div>
+      <div class="form-group"><label for="price">💰 {% if lang == 'ta' %}விலை (₹/குவிண்டால்){% else %}Price (₹/quintal){% endif %}</label>
+        <input type="number" step="any" min="0" id="price" name="price" value="{{ profit_inputs.price or 2300 }}" required></div>
+      <div class="form-group"><label for="seed_cost">🌱 {% if lang == 'ta' %}விதை செலவு (₹/ஏக்கர்){% else %}Seed expense (₹/acre){% endif %}</label>
+        <input type="number" step="any" min="0" id="seed_cost" name="seed_cost" value="{{ profit_inputs.seed_cost or 3000 }}"></div>
+      <div class="form-group"><label for="fertilizer_cost">🧪 {% if lang == 'ta' %}உர செலவு (₹/ஏக்கர்){% else %}Fertilizer expense (₹/acre){% endif %}</label>
+        <input type="number" step="any" min="0" id="fertilizer_cost" name="fertilizer_cost" value="{{ profit_inputs.fertilizer_cost or 6000 }}"></div>
+      <div class="form-group"><label for="labour_cost">👨‍🌾 {% if lang == 'ta' %}கூலி செலவு (₹/ஏக்கர்){% else %}Labour expense (₹/acre){% endif %}</label>
+        <input type="number" step="any" min="0" id="labour_cost" name="labour_cost" value="{{ profit_inputs.labour_cost or 8000 }}"></div>
+      <div class="form-group"><label for="other_cost">🧾 {% if lang == 'ta' %}மற்ற செலவு (₹/ஏக்கர்){% else %}Other expense (₹/acre){% endif %}</label>
+        <input type="number" step="any" min="0" id="other_cost" name="other_cost" value="{{ profit_inputs.other_cost or 2000 }}"></div>
+      <button type="submit" class="btn btn-large form-submit" data-loading-text="🧮">🧮 {% if lang == 'ta' %}லாபம் கணக்கிடு{% else %}Calculate Profit{% endif %}</button>
+    </form>
+    {% if profit %}
+    <div class="profit-result">
+      <h3>{{ profit.emoji }} {{ profit.crop }} — {{ profit.acres }} {% if lang == 'ta' %}ஏக்கர்{% else %}acre(s){% endif %}</h3>
+      <div class="detail-grid">
+        <div class="detail-tile"><span>💵</span><small>{% if lang == 'ta' %}வருமானம் / ஏக்கர்{% else %}Income / acre{% endif %}</small><strong>₹{{ profit.income_acre }}</strong></div>
+        <div class="detail-tile"><span>🧾</span><small>{% if lang == 'ta' %}செலவு / ஏக்கர்{% else %}Expense / acre{% endif %}</small><strong>₹{{ profit.expense_acre }}</strong></div>
+        <div class="detail-tile {% if profit.is_profit %}profit-good{% else %}profit-bad{% endif %}"><span>{% if profit.is_profit %}✅{% else %}⚠️{% endif %}</span><small>{% if lang == 'ta' %}{% if profit.is_profit %}லாபம்{% else %}நஷ்டம்{% endif %} / ஏக்கர்{% else %}{% if profit.is_profit %}Profit{% else %}Loss{% endif %} / acre{% endif %}</small><strong>₹{{ profit.profit_acre }}</strong><small>{{ profit.margin_pct }}%</small></div>
+        <div class="detail-tile"><span>💵</span><small>{% if lang == 'ta' %}மொத்த வருமானம்{% else %}Total income{% endif %}</small><strong>₹{{ profit.income_total }}</strong></div>
+        <div class="detail-tile"><span>🧾</span><small>{% if lang == 'ta' %}மொத்த செலவு{% else %}Total expense{% endif %}</small><strong>₹{{ profit.expense_total }}</strong></div>
+        <div class="detail-tile {% if profit.is_profit %}profit-good{% else %}profit-bad{% endif %}"><span>{% if profit.is_profit %}🎉{% else %}⚠️{% endif %}</span><small>{% if lang == 'ta' %}மொத்த {% if profit.is_profit %}லாபம்{% else %}நஷ்டம்{% endif %}{% else %}Total {% if profit.is_profit %}profit{% else %}loss{% endif %}{% endif %}</small><strong>₹{{ profit.profit_total }}</strong></div>
+      </div>
+    </div>
+    {% endif %}
+    <p class="note-box">ℹ️ {% if lang == 'ta' %}இது மதிப்பீடு மட்டுமே. உண்மையான லாபம் மகசூல், சந்தை விலை, செலவை பொறுத்து மாறும். விலைக்கு உள்ளூர் சந்தை / eNAM சரிபாருங்கள்.{% else %}Estimate only. Real profit changes with actual yield, mandi price and costs. Check local mandi / eNAM for price.{% endif %}</p>
+  </section>
+
+  <section class="card rain-card" id="rain-alert">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">🌧️</span>
+      <div><h2>{% if lang == 'ta' %}மழை எச்சரிக்கை{% else %}Rain Alert{% endif %}</h2>
+      <p>{% if lang == 'ta' %}மாவட்டத்தை தேர்வு செய்யுங்கள் — அடுத்த 7 நாட்கள் மழை வாய்ப்பும் விவசாயி ஆலோசனையும் கிடைக்கும்.{% else %}Select your district — see next 7 days rain chance and farmer advice.{% endif %}</p></div>
+    </div>
+    {% if rain_error %}<div class="toast toast-error" role="alert">⚠️ {{ rain_error }}</div>{% endif %}
+    <form action="/rain-alert" method="post" class="weather-form" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <select name="rain_district" aria-label="District" required>
+        <option value="">{% if lang == 'ta' %}— மாவட்டம் தேர்வு செய் —{% else %}— Select district —{% endif %}</option>
+        {% for name, lat, lon in districts %}<option value="{{ name }}"{% if name == rain_district %} selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-large" data-loading-text="🌧️">🌧️ {% if lang == 'ta' %}மழை நிலவரம் பார்{% else %}Check Rain Alert{% endif %}</button>
+    </form>
+    {% if rain %}
+    <div class="rain-result">
+      <h3>🌧️ {{ rain.place }} — {% if lang == 'ta' %}மொத்தம்{% else %}Total{% endif %} {{ rain.total_mm }} mm <small>({{ rain.source }})</small></h3>
+      <div class="rain-grid">
+        {% for d in rain.days %}
+        <article class="rain-day rain-{{ rain.level }}">
+          <h4>{{ d.label }}</h4>
+          <p class="rain-mm">{{ d.mm }} mm</p>
+          <p>{% if d.chance is not none %}☔ {% if lang == 'ta' %}மழை வாய்ப்பு{% else %}Rain chance{% endif %} {{ d.chance }}%{% else %}☔ —{% endif %}</p>
+        </article>
+        {% endfor %}
+      </div>
+      <p class="autofill-note">👨‍🌾 <strong>{% if lang == 'ta' %}விவசாயி ஆலோசனை:{% else %}Farmer advice:{% endif %}</strong> {{ rain.advice }}</p>
+    </div>
+    {% endif %}
+    <p class="note-box">⚠️ {% if lang == 'ta' %}இது முன்னறிவிப்பு மதிப்பீடு மட்டுமே, மாறலாம். இது IMD எச்சரிக்கை அல்ல — கனமழை நேரத்தில் IMD / உள்ளூர் அறிவிப்பை பின்பற்றுங்கள்.{% else %}Forecast estimate only and can change. This is not an IMD warning — follow IMD / local alerts during heavy rain.{% endif %}</p>
+  </section>
+
   <section class="card">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">🧪</span>
@@ -554,6 +642,16 @@ document.querySelectorAll('[data-loading-form]').forEach(function(form){
     }
   }
   tick(); setInterval(tick,1000);
+})();
+</script>
+<script>
+(function(){
+  var sel=document.getElementById('profit_crop'), price=document.getElementById('price');
+  if(!sel||!price) return;
+  sel.addEventListener('change',function(){
+    var opt=sel.options[sel.selectedIndex];
+    if(opt&&opt.dataset.price) price.value=opt.dataset.price;
+  });
 })();
 </script>
 </body>
