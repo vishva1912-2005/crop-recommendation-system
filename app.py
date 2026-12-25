@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v15 (Live date/time clock + Dashboard)
+Flask Web Application - v16 (Season calendar + Pest alert + Crop comparison)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
@@ -407,6 +407,7 @@ def predict_result(values, lang):
         "fertilizer_qty": fertilizer_quantity(top3[0]["key"], values["N"], values["P"], values["K"]),
         "market": MARKET_PRICES.get(top3[0]["key"]),
         "irrigation": irrigation_tips(top3[0]["key"], lang),
+        "pest": pest_alert(top3[0]["key"], lang),
         "inputs": values,
     }
     result["share_text"] = build_share_text(result, lang)
@@ -960,6 +961,100 @@ def irrigation_tips(crop_key, lang="en"):
 
 
 
+# ---------- Season calendar + Pest alert + Crop comparison (v16) ----------
+# General Tamil Nadu guidance only. Sowing windows shift by district,
+# rainfall and variety; confirm with the local agriculture office.
+SEASON_CALENDAR = [
+ {"month":1,"en":"January","ta":"ஜனவரி","season_en":"Rabi / Navarai","season_ta":"ரபி / நவரை","crops":["chickpea","lentil","blackgram","mungbean","watermelon","muskmelon"],"note_en":"Cool-season pulses and early summer melons; protect young crops from dew-borne disease.","note_ta":"குளிர்கால பயறு வகைகள் மற்றும் முன் கோடை முலாம் பழங்கள்; பனியால் வரும் நோயை கவனியுங்கள்."},
+ {"month":2,"en":"February","ta":"பிப்ரவரி","season_en":"Navarai / Summer","season_ta":"நவரை / கோடை","crops":["mungbean","blackgram","watermelon","muskmelon","banana","papaya"],"note_en":"Short-duration pulses and melons do well with assured irrigation.","note_ta":"பாசன வசதி இருந்தால் குறுகிய கால பயறும் முலாம் பழமும் நன்றாக வரும்."},
+ {"month":3,"en":"March","ta":"மார்ச்","season_en":"Zaid / Summer","season_ta":"ஜெய்த் / கோடை","crops":["mungbean","watermelon","muskmelon","banana","papaya","maize"],"note_en":"Summer crops need frequent light irrigation and mulching.","note_ta":"கோடை பயிர்களுக்கு அடிக்கடி லேசான பாசனமும் மூடாக்கும் தேவை."},
+ {"month":4,"en":"April","ta":"ஏப்ரல்","season_en":"Summer","season_ta":"கோடை","crops":["watermelon","muskmelon","mungbean","banana","papaya"],"note_en":"Heat is high; irrigate morning/evening and watch for fruit fly in melons.","note_ta":"வெப்பம் அதிகம்; காலை/மாலை பாசனம் செய்து முலாம் பழத்தில் பழ ஈயை கவனியுங்கள்."},
+ {"month":5,"en":"May","ta":"மே","season_en":"Summer / Kharif preparation","season_ta":"கோடை / காரிஃப் தயாரிப்பு","crops":["banana","papaya","coconut","mungbean","blackgram"],"note_en":"Prepare fields, seed and nursery plans before the south-west monsoon.","note_ta":"தென்மேற்கு பருவமழைக்கு முன் நிலம், விதை, நாற்றங்கால் திட்டத்தை தயார் செய்யுங்கள்."},
+ {"month":6,"en":"June","ta":"ஜூன்","season_en":"Kharif / Kuruvai","season_ta":"காரிஃப் / குறுவை","crops":["rice","maize","pigeonpeas","cotton","blackgram","mungbean"],"note_en":"Kuruvai rice and Kharif sowing begin where water is assured.","note_ta":"நீர் வசதி உள்ள இடங்களில் குறுவை நெல் மற்றும் காரிஃப் விதைப்பு தொடங்கும்."},
+ {"month":7,"en":"July","ta":"ஜூலை","season_en":"Kharif / Kuruvai","season_ta":"காரிஃப் / குறுவை","crops":["rice","maize","cotton","pigeonpeas","mungbean","jute"],"note_en":"Main Kharif sowing month; ensure drainage after heavy rain.","note_ta":"முக்கிய காரிஃப் விதைப்பு மாதம்; கனமழைக்கு பின் வடிகாலை உறுதி செய்யுங்கள்."},
+ {"month":8,"en":"August","ta":"ஆகஸ்ட்","season_en":"Kharif / Samba start","season_ta":"காரிஃப் / சம்பா தொடக்கம்","crops":["rice","maize","cotton","banana","blackgram"],"note_en":"Samba rice nursery/transplanting starts in many TN districts.","note_ta":"பல TN மாவட்டங்களில் சம்பா நெல் நாற்றங்கால்/நடவு தொடங்கும்."},
+ {"month":9,"en":"September","ta":"செப்டம்பர்","season_en":"Samba","season_ta":"சம்பா","crops":["rice","maize","cotton","pigeonpeas","blackgram"],"note_en":"Samba rice establishment; monitor stem borer and leaf folder.","note_ta":"சம்பா நெல் நிலைநிறுத்தம்; தண்டு துளைப்பான், இலை சுருட்டுப் புழுவை கவனியுங்கள்."},
+ {"month":10,"en":"October","ta":"அக்டோபர்","season_en":"Samba / Rabi","season_ta":"சம்பா / ரபி","crops":["rice","chickpea","lentil","maize","cotton"],"note_en":"North-east monsoon period in TN; watch drainage and disease after rain.","note_ta":"TN-இல் வடகிழக்கு பருவமழை காலம்; மழைக்கு பின் வடிகால் மற்றும் நோயை கவனியுங்கள்."},
+ {"month":11,"en":"November","ta":"நவம்பர்","season_en":"Rabi / Samba","season_ta":"ரபி / சம்பா","crops":["rice","chickpea","lentil","blackgram","maize"],"note_en":"Rabi pulses sowing and Samba rice care; avoid excess nitrogen.","note_ta":"ரபி பயறு விதைப்பு மற்றும் சம்பா நெல் பராமரிப்பு; அதிக நைட்ரஜன் கூடாது."},
+ {"month":12,"en":"December","ta":"டிசம்பர்","season_en":"Rabi / Navarai","season_ta":"ரபி / நவரை","crops":["chickpea","lentil","blackgram","mungbean","watermelon"],"note_en":"Cool season suits pulses; Navarai planning starts where irrigation is available.","note_ta":"குளிர் காலம் பயறு வகைகளுக்கு ஏற்றது; பாசனம் உள்ள இடங்களில் நவரை திட்டம் தொடங்கலாம்."},
+]
+
+def current_month_ist():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Asia/Kolkata")).month
+    except Exception:
+        return datetime.now(timezone.utc).month
+
+def season_calendar(lang="en"):
+    ta=(lang=="ta"); cur=current_month_ist(); out=[]
+    for row in SEASON_CALENDAR:
+        crops=[]
+        for key in row["crops"]:
+            info=CROP_DETAILS.get(key,("🌱",key.title()))
+            crops.append(f"{info[0]} {info[1] if ta else key.title()}")
+        out.append({"month":row["month"],"name":row["ta"] if ta else row["en"],
+                    "season":row["season_ta"] if ta else row["season_en"],
+                    "crops":crops,"note":row["note_ta"] if ta else row["note_en"],
+                    "is_current":row["month"]==cur})
+    return out
+
+# crop -> pests_en, prevention_en, pests_ta, prevention_ta
+PEST_ALERTS = {
+ "rice":("Stem borer, brown planthopper, leaf folder","Use pheromone/light traps, avoid excess nitrogen, drain field briefly if planthopper builds up, protect natural enemies (spiders).","தண்டு துளைப்பான், பழுப்பு தத்துப்பூச்சி, இலை சுருட்டுப் புழு","இனக்கவர்ச்சி/விளக்குப் பொறி பயன்படுத்துங்கள், அதிக நைட்ரஜன் கூடாது, தத்துப்பூச்சி அதிகமானால் சிறிது நீர் வடிக்கவும், சிலந்தி போன்ற நன்மை பூச்சிகளை காப்பாற்றுங்கள்."),
+ "maize":("Fall armyworm, stem borer","Scout whorls twice a week, remove egg masses, use neem-based spray early as advised.","படைப்புழு (Fall armyworm), தண்டு துளைப்பான்","வாரம் இருமுறை குருத்தை பாருங்கள், முட்டை குவியலை அகற்றுங்கள், ஆரம்பத்தில் வேப்ப எண்ணெய் தெளிப்பு ஆலோசனைப்படி."),
+ "chickpea":("Pod borer, aphids","Pheromone traps, bird perches, spray only above threshold as advised.","காய் துளைப்பான், அசுவினி","இனக்கவர்ச்சி பொறி, பறவை அமர்வு கம்பு, அளவு மீறினால் மட்டும் ஆலோசனைப்படி தெளிக்கவும்."),
+ "kidneybeans":("Aphids, whitefly, pod borer","Yellow sticky traps, remove infested shoots, avoid excess nitrogen.","அசுவினி, வெள்ளை ஈ, காய் துளைப்பான்","மஞ்சள் ஒட்டுப் பொறி, பாதித்த தளிர்களை அகற்றுங்கள், அதிக நைட்ரஜன் கூடாது."),
+ "pigeonpeas":("Pod borer, pod fly","Pheromone traps, timely harvest, remove damaged pods.","காய் துளைப்பான், காய் ஈ","இனக்கவர்ச்சி பொறி, சரியான நேர அறுவடை, பாதித்த காய்களை அகற்றுங்கள்."),
+ "mothbeans":("Whitefly, aphids","Yellow sticky traps, weed-free field, balanced fertilizer.","வெள்ளை ஈ, அசுவினி","மஞ்சள் ஒட்டுப் பொறி, களை இல்லாத நிலம், சமச்சீர் உரம்."),
+ "mungbean":("Whitefly (yellow mosaic), pod borer","Use resistant variety, yellow sticky traps, remove virus-affected plants early.","வெள்ளை ஈ (மஞ்சள் மொசைக்), காய் துளைப்பான்","எதிர்ப்பு ரகம், மஞ்சள் ஒட்டுப் பொறி, வைரஸ் பாதித்த செடிகளை ஆரம்பத்தில் அகற்றுங்கள்."),
+ "blackgram":("Whitefly (yellow mosaic), aphids","Resistant variety, sticky traps, remove affected plants.","வெள்ளை ஈ (மஞ்சள் மொசைக்), அசுவினி","எதிர்ப்பு ரகம், ஒட்டுப் பொறி, பாதித்த செடிகளை அகற்றுங்கள்."),
+ "lentil":("Aphids, pod borer","Monitor flowering stage, conserve ladybird beetles, threshold-based spray.","அசுவினி, காய் துளைப்பான்","பூக்கும் நிலையை கவனியுங்கள், பொறி வண்டுகளை காப்பாற்றுங்கள், அளவு மீறினால் தெளிக்கவும்."),
+ "pomegranate":("Fruit borer, thrips, bacterial blight","Bag young fruits, prune for airflow, remove fallen infected fruits.","பழ துளைப்பான், இலைப்பேன், பாக்டீரியா கருகல்","இளம் பழங்களுக்கு பை கட்டுங்கள், காற்றோட்டத்திற்கு கவாத்து, விழுந்த பாதித்த பழங்களை அகற்றுங்கள்."),
+ "banana":("Rhizome weevil, nematodes, sigatoka leaf spot","Use healthy suckers, paring + treatment as advised, remove dried leaves.","கிழங்கு வண்டு, நூற்புழு, சிகடோகா இலைப் புள்ளி","ஆரோக்கியமான கன்று, ஆலோசனைப்படி சுத்தம்/சிகிச்சை, காய்ந்த இலைகளை அகற்றுங்கள்."),
+ "mango":("Mango hopper, fruit fly, powdery mildew","Prune canopy, fruit-fly traps, collect fallen fruits daily.","மாம்பழ தத்துப்பூச்சி, பழ ஈ, சாம்பல் நோய்","கிளை கவாத்து, பழ ஈ பொறி, விழுந்த பழங்களை தினமும் அகற்றுங்கள்."),
+ "grapes":("Thrips, mealybug, downy mildew","Canopy management, sticky traps, avoid excess humidity in canopy.","இலைப்பேன், மாவுப்பூச்சி, அடிச்சாம்பல் நோய்","கொடி மேலாண்மை, ஒட்டுப் பொறி, கொடியில் அதிக ஈரப்பதம் கூடாது."),
+ "watermelon":("Fruit fly, red pumpkin beetle, aphids","Pheromone/cue-lure traps, bag fruits, remove damaged fruits.","பழ ஈ, சிவப்பு பூசணி வண்டு, அசுவினி","பழ ஈ பொறி, பழங்களுக்கு பை, பாதித்த பழங்களை அகற்றுங்கள்."),
+ "muskmelon":("Fruit fly, aphids, whitefly","Traps, net/bag fruits, weed control.","பழ ஈ, அசுவினி, வெள்ளை ஈ","பொறிகள், பழங்களுக்கு வலை/பை, களை கட்டுப்பாடு."),
+ "apple":("Codling moth, aphids, scab (hill areas)","Orchard sanitation, traps, dormant pruning as advised locally.","கோட்லிங் அந்துப்பூச்சி, அசுவினி, சொறி நோய் (மலை பகுதி)","தோட்ட சுத்தம், பொறிகள், உள்ளூர் ஆலோசனைப்படி கவாத்து."),
+ "orange":("Citrus psylla, fruit fly, canker","Remove infected twigs, traps, balanced nutrition.","சிட்ரஸ் சைல்லா, பழ ஈ, கேங்கர் நோய்","பாதித்த கிளைகளை அகற்றுங்கள், பொறிகள், சமச்சீர் ஊட்டம்."),
+ "papaya":("Mealybug, whitefly, ring spot virus","Remove virus plants, sticky traps, avoid planting near old papaya.","மாவுப்பூச்சி, வெள்ளை ஈ, வளையப் புள்ளி வைரஸ்","வைரஸ் செடிகளை அகற்றுங்கள், ஒட்டுப் பொறி, பழைய பப்பாளி அருகில் நடாதீர்கள்."),
+ "coconut":("Rhinoceros beetle, red palm weevil, eriophyid mite","Clean crown, hook out beetles, pheromone traps for weevil, never wound trunk.","காண்டாமிருக வண்டு, செம்பனை வண்டு, ஈரியோஃபைட் சிலந்தி","மர உச்சியை சுத்தம் செய்யுங்கள், வண்டுகளை எடுங்கள், இனக்கவர்ச்சி பொறி, தண்டில் காயம் கூடாது."),
+ "cotton":("Pink bollworm, whitefly, jassids","Pheromone traps, refuge crop, avoid late-season excess nitrogen, destroy crop residue.","இளஞ்சிவப்பு காய்ப்புழு, வெள்ளை ஈ, இலை தத்துப்பூச்சி","இனக்கவர்ச்சி பொறி, அடைக்கல பயிர், தாமதமாக அதிக நைட்ரஜன் கூடாது, பயிர் கழிவை அழிக்கவும்."),
+ "jute":("Hairy caterpillar, stem weevil","Collect egg masses/larvae early, field sanitation.","முடி கம்பளிப்பூச்சி, தண்டு வண்டு","முட்டை/புழுக்களை ஆரம்பத்தில் சேகரித்து அழிக்கவும், நில சுத்தம்."),
+ "coffee":("Coffee berry borer, white stem borer","Timely harvest, collect fallen berries, shade regulation.","காபி பழ துளைப்பான், வெள்ளை தண்டு துளைப்பான்","சரியான அறுவடை, விழுந்த பழங்களை சேகரிக்கவும், நிழல் கட்டுப்பாடு."),
+}
+
+def pest_alert(crop_key, lang="en"):
+    key=(crop_key or "").lower(); ta=(lang=="ta")
+    row=PEST_ALERTS.get(key)
+    info=CROP_DETAILS.get(key,("🌱",key.title()))
+    if not row:
+        row=("Common sucking pests and caterpillars","Scout weekly, use traps, spray only above threshold as advised.",
+             "பொதுவான உறிஞ்சும் பூச்சிகள் மற்றும் கம்பளிப்பூச்சிகள்","வாரம் ஒருமுறை கவனியுங்கள், பொறிகள் பயன்படுத்துங்கள், அளவு மீறினால் மட்டும் தெளிக்கவும்.")
+    cal=[r for r in SEASON_CALENDAR if r["month"]==current_month_ist()][0]
+    return {"key":key,"crop":info[1] if ta else key.title(),"emoji":info[0],
+            "pests":row[2] if ta else row[0],
+            "prevention":row[3] if ta else row[1],
+            "season":cal["season_ta"] if ta else cal["season_en"],
+            "month":cal["ta"] if ta else cal["en"]}
+
+def crop_options(lang="en"):
+    ta=(lang=="ta")
+    return [{"key":k,"label":f"{v[0]} {v[1] if ta else k.title()}"} for k,v in CROP_DETAILS.items()]
+
+def crop_compare(key, lang="en"):
+    key=(key or "").lower(); ta=(lang=="ta")
+    emoji,tamil,season,water,duration,tip=CROP_DETAILS.get(key,("🌱",key.title(),"-","-","-","-"))
+    need=CROP_NPK_NEED.get(key,(100,50,50))
+    qty=fertilizer_quantity(key,0,0,0)  # full-dose estimate if soil had zero
+    return {"key":key,"crop":tamil if ta else key.title(),"name_en":key.title(),
+            "tamil":tamil,"emoji":emoji,"season":season,"water":water,
+            "duration":duration,"tip":tip,"market":MARKET_PRICES.get(key),
+            "need":need,"qty":qty,"irrigation":irrigation_tips(key,lang),
+            "pest":pest_alert(key,lang)}
+
+
 def dashboard_stats(lang="en"):
     """Safe aggregate stats for dashboard; never crash home if DB hiccups."""
     stats={"total_farmers":0,"total_recommendations":0,"my_recommendations":0,
@@ -1003,15 +1098,49 @@ def dashboard_stats(lang="en"):
 
 
 def render_home(lang, result=None, error=None, form_values=None, soil=None, soil_error=None,
-                weather=None, weather_error=None, leaf=None, leaf_error=None):
+                weather=None, weather_error=None, leaf=None, leaf_error=None,
+                comparison=None, compare_error=None, pest_result=None,
+                compare_crop1="rice", compare_crop2="maize", pest_crop="rice"):
     return render_template("index.html", fields=FIELDS, result=result, error=error,
                            form_values=form_values or {}, soil=soil, soil_error=soil_error,
                            weather=weather, weather_error=weather_error,
                            leaf=leaf, leaf_error=leaf_error,
                            market_prices=market_price_list(), schemes=govt_schemes(lang),
                            districts=TN_DISTRICTS, dashboard=dashboard_stats(lang),
+                           season_calendar=season_calendar(lang),
+                           crop_options=crop_options(lang),
+                           comparison=comparison, compare_error=compare_error,
+                           pest_result=pest_result, compare_crop1=compare_crop1,
+                           compare_crop2=compare_crop2, pest_crop=pest_crop,
                            lang=lang, t=TEXT[lang],
                            user=current_user())
+
+
+@app.route("/compare", methods=["POST"])
+@login_required
+def compare_crops():
+    lang=get_lang(request.form)
+    c1=(request.form.get("crop1") or "rice").strip().lower()
+    c2=(request.form.get("crop2") or "maize").strip().lower()
+    if c1 not in CROP_DETAILS or c2 not in CROP_DETAILS:
+        msg="Rendu crop-um select pannunga." if lang=="en" else "இரண்டு பயிர்களையும் தேர்வு செய்யுங்கள்."
+        return render_home(lang, compare_error=msg, compare_crop1=c1, compare_crop2=c2)
+    if c1==c2:
+        msg=("Rendu vera vera crop select pannunga compare panna." if lang=="en"
+             else "ஒப்பிட இரண்டு வேறு வேறு பயிர்களை தேர்வு செய்யுங்கள்.")
+        return render_home(lang, compare_error=msg, compare_crop1=c1, compare_crop2=c2)
+    return render_home(lang, comparison=[crop_compare(c1,lang),crop_compare(c2,lang)],
+                       compare_crop1=c1, compare_crop2=c2)
+
+
+@app.route("/pest-alert", methods=["POST"])
+@login_required
+def pest_alert_route():
+    lang=get_lang(request.form)
+    crop=(request.form.get("pest_crop") or "rice").strip().lower()
+    if crop not in CROP_DETAILS:
+        crop="rice"
+    return render_home(lang, pest_result=pest_alert(crop,lang), pest_crop=crop)
 
 
 
