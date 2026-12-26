@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v18 (Expense tracker + Fertilizer shop locator)
+Flask Web Application - v19 (Farmer easy: big Tamil shortcuts + voice input + one-tap sample)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
