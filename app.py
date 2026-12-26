@@ -1,6 +1,6 @@
 """
 AI-Based Crop Recommendation System Using Machine Learning
-Flask Web Application - v19 (Farmer easy: big Tamil shortcuts + voice input + one-tap sample)
+Flask Web Application - v20 (Crop Monitor: sowing date -> water/fertilizer/check/harvest alerts)
 Features: Register (name/mobile/email/4-digit PIN, no OTP, direct login),
 Login (mobile + PIN), Forgot-PIN email OTP via Brevo/Logout,
 per-user History, permanent database
@@ -68,6 +68,8 @@ class User(db.Model):
                                   cascade="all, delete-orphan")
     expenses = db.relationship("Expense", backref="user", lazy=True,
                                cascade="all, delete-orphan")
+    crop_monitors = db.relationship("CropMonitor", backref="user", lazy=True,
+                                    cascade="all, delete-orphan")
 
 
 class OtpCode(db.Model):
@@ -110,6 +112,21 @@ class Expense(db.Model):
     category = db.Column(db.String(30), nullable=False, index=True)
     amount = db.Column(db.Float, nullable=False)
     note = db.Column(db.String(200), nullable=True)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class CropMonitor(db.Model):
+    """v20: one sown crop per row, owned by one user.
+
+    db.create_all() creates this new table automatically on the existing
+    Neon database; no manual migration is needed.
+    """
+    __tablename__ = "crop_monitors"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    crop_key = db.Column(db.String(40), nullable=False, index=True)
+    sowing_date = db.Column(db.Date, nullable=False, index=True)
+    note = db.Column(db.String(100), nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
 
@@ -1117,7 +1134,8 @@ def render_home(lang, result=None, error=None, form_values=None, soil=None, soil
                 profit=None, profit_error=None, profit_inputs=None,
                 rain=None, rain_error=None, rain_district="",
                 expense_msg=None, expense_error=None, expense_inputs=None,
-                shop=None, shop_error=None, shop_district=""):
+                shop=None, shop_error=None, shop_district="",
+                monitor_msg=None, monitor_error=None, monitor_inputs=None):
     return render_template("index.html", fields=FIELDS, result=result, error=error,
                            form_values=form_values or {}, soil=soil, soil_error=soil_error,
                            weather=weather, weather_error=weather_error,
@@ -1140,6 +1158,9 @@ def render_home(lang, result=None, error=None, form_values=None, soil=None, soil
                            today_ist=today_ist().isoformat(),
                            shop=shop, shop_error=shop_error,
                            shop_district=shop_district,
+                           monitors=crop_monitor_summary(lang),
+                           monitor_msg=monitor_msg, monitor_error=monitor_error,
+                           monitor_inputs=monitor_inputs or {},
                            lang=lang, t=TEXT[lang],
                            user=current_user())
 
@@ -1521,6 +1542,210 @@ def expense_delete(expense_id):
         return render_home(lang, expense_msg=msg)
     msg = ("அந்த செலவு கிடைக்கவில்லை." if ta else "Andha expense kidaikala.")
     return render_home(lang, expense_error=msg)
+
+
+# ---------- Crop monitor (v20) ----------
+# General guidance only: crop_key -> (duration_days, water_every_days,
+# fertilizer_day_offsets, check_every_days). Perennial crops use a
+# 365-day yearly cycle, not full-yield age. Real dates change with
+# variety, season, soil, rain and local practice.
+CROP_MONITOR_PLAN = {
+    "rice": (135, 3, (0, 21, 45, 65), 7),
+    "maize": (100, 7, (0, 25, 45), 7),
+    "chickpea": (105, 15, (0, 30), 10),
+    "kidneybeans": (105, 10, (0, 25, 45), 10),
+    "pigeonpeas": (165, 15, (0, 30, 60), 14),
+    "mothbeans": (82, 15, (0, 25), 10),
+    "mungbean": (67, 10, (0, 20), 7),
+    "blackgram": (80, 10, (0, 20), 7),
+    "lentil": (110, 15, (0, 30), 10),
+    "pomegranate": (365, 7, (0, 60, 120, 180), 14),
+    "banana": (375, 4, (30, 90, 150, 210, 270), 7),
+    "mango": (365, 10, (0, 90, 180), 14),
+    "grapes": (365, 7, (0, 60, 120, 180), 14),
+    "watermelon": (90, 5, (0, 20, 40), 7),
+    "muskmelon": (82, 5, (0, 20, 40), 7),
+    "apple": (365, 10, (0, 90, 180), 14),
+    "orange": (365, 10, (0, 90, 180), 14),
+    "papaya": (315, 5, (30, 90, 150, 210), 7),
+    "coconut": (365, 7, (0, 120, 240), 14),
+    "cotton": (165, 10, (0, 30, 60, 90), 7),
+    "jute": (135, 5, (0, 25, 45), 7),
+    "coffee": (365, 10, (0, 90, 180), 14),
+}
+
+
+def _fmt_date(d):
+    return d.strftime("%d %b %Y")
+
+
+def _next_recurring(sowing, every, today, end):
+    """Next date >= today on a sowing+every, +2*every... cycle, or None."""
+    if every <= 0 or today > end:
+        return None
+    if today <= sowing:
+        nxt = sowing + timedelta(days=every)
+    else:
+        elapsed = (today - sowing).days
+        steps = (elapsed + every - 1) // every
+        nxt = sowing + timedelta(days=max(steps, 1) * every)
+    return nxt if nxt <= end else None
+
+
+def _alert_status(d, today, lang):
+    ta = (lang == "ta")
+    delta = (d - today).days
+    if delta < 0:
+        return ("past", f"{-delta} " + ("நாள் முன்" if ta else "day(s) ago"))
+    if delta == 0:
+        return ("today", "இன்று!" if ta else "Today!")
+    if delta == 1:
+        return ("soon", "நாளை" if ta else "Tomorrow")
+    return ("soon" if delta <= 7 else "upcoming",
+            f"{delta} " + ("நாளில்" if ta else "day(s) left"))
+
+
+def crop_monitor_plan(crop_key, sowing, today, lang="en"):
+    """Alert dates for one sown crop. Pure function, unit-testable."""
+    ta = (lang == "ta")
+    duration, water_every, fert_offsets, check_every = CROP_MONITOR_PLAN.get(
+        crop_key, (100, 7, (0, 30), 7))
+    harvest = sowing + timedelta(days=duration)
+    age = (today - sowing).days
+    progress = 0 if age <= 0 else min(100, round(age * 100 / duration))
+    next_water = _next_recurring(sowing, water_every, today, harvest)
+    next_check = _next_recurring(sowing, check_every, today, harvest)
+    fertilizers = []
+    for offset in fert_offsets:
+        d = sowing + timedelta(days=offset)
+        status, label = _alert_status(d, today, lang)
+        fertilizers.append({"day": offset, "date": _fmt_date(d),
+                            "iso": d.isoformat(), "status": status,
+                            "label": label})
+    alerts = []
+    for kind, emoji, en, ta_label, d in (
+            ("water", "💧", "Water / irrigation check", "தண்ணீர் / பாசனம்", next_water),
+            ("check", "🔍", "Crop check (pest / leaf / growth)",
+             "பயிர் சோதனை (பூச்சி / இலை / வளர்ச்சி)", next_check),
+            ("harvest", "🌾", "Harvest estimate", "அறுவடை மதிப்பீடு", harvest)):
+        if d is not None:
+            status, label = _alert_status(d, today, lang)
+            alerts.append({"kind": kind, "emoji": emoji,
+                           "title": ta_label if ta else en,
+                           "date": _fmt_date(d), "iso": d.isoformat(),
+                           "status": status, "label": label,
+                           "days_left": (d - today).days})
+    next_fert = next((f for f in fertilizers if f["status"] != "past"), None)
+    if next_fert:
+        alerts.append({"kind": "fertilizer", "emoji": "🧪",
+                       "title": "உரம் இடுங்கள்" if ta else "Apply fertilizer",
+                       "date": next_fert["date"], "iso": next_fert["iso"],
+                       "status": next_fert["status"], "label": next_fert["label"],
+                       "days_left": (date.fromisoformat(next_fert["iso"]) - today).days})
+    alerts.sort(key=lambda a: a["iso"])
+    upcoming = [a for a in alerts if a["days_left"] >= 0]
+    return {
+        "duration_days": duration, "water_every": water_every,
+        "check_every": check_every, "age_days": max(age, 0),
+        "progress": progress, "harvest_date": _fmt_date(harvest),
+        "harvest_iso": harvest.isoformat(),
+        "harvest_days_left": (harvest - today).days,
+        "fertilizers": fertilizers, "alerts": alerts,
+        "next_alert": upcoming[0] if upcoming else None,
+        "due_today": [a for a in alerts if a["status"] == "today"],
+        "due_soon": [a for a in upcoming if a["days_left"] <= 7],
+    }
+
+
+def crop_monitor_summary(lang="en"):
+    """Current user's monitors only, with computed alert dates."""
+    empty = {"rows": [], "count": 0, "today_alerts": [], "soon_alerts": []}
+    user = current_user()
+    if not user:
+        return empty
+    try:
+        rows = (CropMonitor.query.filter_by(user_id=user.id)
+                .order_by(CropMonitor.sowing_date.desc(), CropMonitor.id.desc())
+                .limit(50).all())
+    except Exception as exc:
+        print(f"Crop monitor summary failed: {exc}")
+        db.session.rollback()
+        return empty
+    ta = (lang == "ta")
+    today = today_ist()
+    out, today_alerts, soon_alerts = [], [], []
+    for row in rows:
+        info = CROP_DETAILS.get(row.crop_key, ("🌱", row.crop_key.title()))
+        plan = crop_monitor_plan(row.crop_key, row.sowing_date, today, lang)
+        name = info[1] if ta else row.crop_key.title()
+        item = {"id": row.id, "crop_key": row.crop_key, "emoji": info[0],
+                "crop": name, "note": row.note or "",
+                "sowing_date": _fmt_date(row.sowing_date),
+                "sowing_iso": row.sowing_date.isoformat(), **plan}
+        out.append(item)
+        for alert in plan["due_today"]:
+            today_alerts.append({"crop": name, "emoji": info[0], **alert})
+        for alert in plan["due_soon"]:
+            if alert["status"] != "today":
+                soon_alerts.append({"crop": name, "emoji": info[0], **alert})
+    soon_alerts.sort(key=lambda a: a["iso"])
+    return {"rows": out, "count": len(out),
+            "today_alerts": today_alerts, "soon_alerts": soon_alerts[:10]}
+
+
+@app.route("/crop-monitor/add", methods=["POST"])
+@login_required
+def crop_monitor_add():
+    lang = get_lang(request.form)
+    ta = (lang == "ta")
+    inputs = {"monitor_crop": (request.form.get("monitor_crop") or "rice").strip().lower(),
+              "sowing_date": (request.form.get("sowing_date") or "").strip(),
+              "monitor_note": (request.form.get("monitor_note") or "").strip()[:100]}
+    try:
+        sowing = date.fromisoformat(inputs["sowing_date"])
+    except (ValueError, TypeError):
+        msg = ("விதைத்த தேதியை சரியாக தேர்வு செய்யுங்கள்." if ta else
+               "Sowing date sariya select pannunga.")
+        return render_home(lang, monitor_error=msg, monitor_inputs=inputs)
+    if inputs["monitor_crop"] not in CROP_DETAILS:
+        msg = ("பயிரை பட்டியலில் இருந்து தேர்வு செய்யுங்கள்." if ta else
+               "Crop list-la irundhu select pannunga.")
+        return render_home(lang, monitor_error=msg, monitor_inputs=inputs)
+    today = today_ist()
+    if sowing > today + timedelta(days=30) or sowing < today - timedelta(days=1825):
+        msg = ("தேதி இன்றிலிருந்து 30 நாட்களுக்குள் அல்லது கடந்த 5 ஆண்டுகளுக்குள் இருக்க வேண்டும்."
+               if ta else
+               "Date innaiki irundhu 30 days-kulla, illa last 5 years-kulla irukanum.")
+        return render_home(lang, monitor_error=msg, monitor_inputs=inputs)
+    if CropMonitor.query.filter_by(user_id=current_user().id).count() >= 50:
+        msg = ("அதிகபட்சம் 50 பயிர்கள் மட்டும். பழையதை நீக்குங்கள்." if ta else
+               "Maximum 50 crops dhaan. Pazhasa delete pannunga.")
+        return render_home(lang, monitor_error=msg, monitor_inputs=inputs)
+    db.session.add(CropMonitor(user_id=current_user().id,
+                               crop_key=inputs["monitor_crop"],
+                               sowing_date=sowing,
+                               note=inputs["monitor_note"] or None))
+    db.session.commit()
+    msg = ("✅ பயிர் கண்காணிப்பு சேமிக்கப்பட்டது. கீழே alert தேதிகளை பாருங்கள்."
+           if ta else
+           "✅ Crop monitor saved. Alert dates keela paarunga.")
+    return render_home(lang, monitor_msg=msg)
+
+
+@app.route("/crop-monitor/<int:monitor_id>/delete", methods=["POST"])
+@login_required
+def crop_monitor_delete(monitor_id):
+    lang = get_lang(request.form)
+    ta = (lang == "ta")
+    row = CropMonitor.query.filter_by(
+        id=monitor_id, user_id=current_user().id).first()
+    if row:
+        db.session.delete(row)
+        db.session.commit()
+        msg = "🗑️ பயிர் கண்காணிப்பு நீக்கப்பட்டது." if ta else "🗑️ Crop monitor deleted."
+        return render_home(lang, monitor_msg=msg)
+    msg = ("அந்த பயிர் கிடைக்கவில்லை." if ta else "Andha crop kidaikala.")
+    return render_home(lang, monitor_error=msg)
 
 
 def shop_search_links(place_label, query_place, lang="en"):
