@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#14532d">
 <meta name="description" content="Smart Crop AI - AI-Based Crop Recommendation System Using Machine Learning. Soil NPK, weather, fertilizer, market price, rain alert, profit calculator, expense tracker and fertilizer shop locator for Tamil Nadu farmers.">
-<meta name="keywords" content="crop recommendation, Smart Crop AI, Tamil Nadu farmers, NPK, fertilizer, rain alert, profit calculator, expense tracker, fertilizer shop">
+<meta name="keywords" content="crop recommendation, Smart Crop AI, Tamil Nadu farmers, NPK, fertilizer, rain alert, profit calculator, expense tracker, fertilizer shop, voice input, Tamil farmer app">
 <meta property="og:title" content="Smart Crop AI - Crop Recommendation System">
 <meta property="og:description" content="AI crop recommendation with soil, weather, fertilizer, market price, rain alert and profit calculator for farmers.">
 <meta property="og:type" content="website">
@@ -63,6 +63,30 @@
 </section>
 
 <main class="container">
+
+  <section class="card easy-home" id="easy-home" aria-label="Farmer easy shortcuts">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">👨‍🌾</span>
+      <div><h2>{% if lang == 'ta' %}விவசாயி எளிய முகப்பு{% else %}Farmer Easy Home{% endif %}</h2>
+      <p>{% if lang == 'ta' %}பெரிய பட்டனை தொடுங்கள் — வேண்டிய பக்கம் உடனே வரும்.{% else %}Tap a big button — go straight to what you need.{% endif %}</p></div>
+    </div>
+    <nav class="shortcut-grid" aria-label="Quick shortcuts">
+      <a class="shortcut-btn" href="#crop-form"><span aria-hidden="true">🌱</span><strong>பயிர் தேர்வு</strong><small>Crop Recommendation</small></a>
+      <a class="shortcut-btn" href="#soil-photo"><span aria-hidden="true">📸</span><strong>மண் புகைப்படம்</strong><small>Soil Photo</small></a>
+      <a class="shortcut-btn" href="#leaf-check"><span aria-hidden="true">🍃</span><strong>இலை நோய்</strong><small>Leaf Check</small></a>
+      <a class="shortcut-btn" href="#rain-alert"><span aria-hidden="true">🌧️</span><strong>மழை எச்சரிக்கை</strong><small>Rain Alert</small></a>
+      <a class="shortcut-btn" href="#market-price"><span aria-hidden="true">💰</span><strong>சந்தை விலை</strong><small>Market Price</small></a>
+      <a class="shortcut-btn" href="#expense-tracker"><span aria-hidden="true">🧾</span><strong>செலவு கணக்கு</strong><small>Expense Tracker</small></a>
+      <a class="shortcut-btn" href="#profit-calculator"><span aria-hidden="true">🧮</span><strong>லாப கணக்கு</strong><small>Profit Calculator</small></a>
+      <a class="shortcut-btn" href="#shop-locator"><span aria-hidden="true">🏪</span><strong>உரக் கடை</strong><small>Fertilizer Shop</small></a>
+    </nav>
+    <div class="easy-actions">
+      <button type="button" class="btn btn-large easy-voice-btn" id="easy-voice-btn">🎤 {% if lang == 'ta' %}பேசி நிரப்புங்கள்{% else %}Speak to Fill{% endif %}</button>
+      <button type="button" class="btn btn-secondary btn-large" data-sample="rice">🧪 {% if lang == 'ta' %}ஒரே தொடுதல் Sample (நெல்){% else %}One-Tap Sample (Rice){% endif %}</button>
+    </div>
+    <p class="voice-status" id="voice-status" role="status" aria-live="polite"></p>
+  </section>
+
   <section class="card dashboard-card">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">📊</span>
@@ -90,7 +114,7 @@
     {% else %}<p>{% if lang == 'ta' %}இன்னும் பரிந்துரைகள் இல்லை.{% else %}No recommendations yet.{% endif %}</p>{% endif %}
   </section>
 
-  <section class="card soil-card">
+  <section class="card soil-card" id="soil-photo">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">📸</span>
       <div><h2>{% if lang == 'ta' %}மண் புகைப்பட பகுப்பாய்வு{% else %}Soil Photo Analysis{% endif %}</h2>
@@ -130,7 +154,7 @@
 
 
 
-  <section class="card leaf-card">
+  <section class="card leaf-card" id="leaf-check">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">🍃</span>
       <div><h2>{% if lang == 'ta' %}இலை நோய் பரிசோதனை{% else %}Leaf Disease Check{% endif %}</h2>
@@ -159,7 +183,7 @@
     {% endif %}
   </section>
 
-  <section class="card weather-card">
+  <section class="card weather-card" id="weather-fill">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">🌦️</span>
       <div><h2>{% if lang == 'ta' %}வானிலை தானாக நிரப்பு{% else %}Weather Auto-Fill{% endif %}</h2>
@@ -184,7 +208,7 @@
     {% endif %}
   </section>
 
-  <section class="card form-card">
+  <section class="card form-card" id="crop-form">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">🌱</span>
       <div><h2>{{ t.form_title }}</h2><p>{{ t.hint }}</p></div>
@@ -193,6 +217,18 @@
 
     {% set placeholders = {'N':'e.g. 90','P':'e.g. 42','K':'e.g. 43','temperature':'e.g. 20.9','humidity':'e.g. 82','ph':'e.g. 6.5','rainfall':'e.g. 203'} %}
     {% set icons = {'N':'🟢','P':'🟠','K':'🟣','temperature':'🌡️','humidity':'💧','ph':'🧪','rainfall':'🌧️'} %}
+    <div class="voice-box">
+      <button type="button" class="btn btn-large easy-voice-btn" id="form-voice-btn">🎤 {% if lang == 'ta' %}குரலில் சொல்லுங்கள்{% else %}Voice Input{% endif %}</button>
+      <p>{% if lang == 'ta' %}எடுத்துக்காட்டு: “நைட்ரஜன் 90, பாஸ்பரஸ் 42, பொட்டாசியம் 43, வெப்பநிலை 20.9, ஈரப்பதம் 82, pH 6.5, மழை 203”{% else %}Example: “Nitrogen 90, Phosphorus 42, Potassium 43, Temperature 20.9, Humidity 82, pH 6.5, Rainfall 203”{% endif %}</p>
+      <p class="voice-status" id="form-voice-status" role="status" aria-live="polite"></p>
+      <div class="sample-chips" aria-label="One tap samples">
+        <span>🧪 {% if lang == 'ta' %}ஒரே தொடுதல் Sample:{% else %}One-Tap Sample:{% endif %}</span>
+        <button type="button" class="sample-chip" data-sample="rice">🌾 {% if lang == 'ta' %}நெல்{% else %}Rice{% endif %}</button>
+        <button type="button" class="sample-chip" data-sample="banana">🍌 {% if lang == 'ta' %}வாழை{% else %}Banana{% endif %}</button>
+        <button type="button" class="sample-chip" data-sample="cotton">☁️ {% if lang == 'ta' %}பருத்தி{% else %}Cotton{% endif %}</button>
+        <button type="button" class="sample-chip" data-sample="coconut">🥥 {% if lang == 'ta' %}தென்னை{% else %}Coconut{% endif %}</button>
+      </div>
+    </div>
     <form action="/predict" method="post" class="form-grid" data-loading-form>
       <input type="hidden" name="lang" value="{{ lang }}">
       {% for field, label_en, label_ta, minimum, maximum, unit in fields %}
@@ -200,6 +236,7 @@
         <label for="{{ field }}">{{ icons[field] }} {{ label_ta if lang == 'ta' else label_en }}{% if unit %} <span class="unit">({{ unit }})</span>{% endif %}</label>
         <div class="input-wrap"><span aria-hidden="true">{{ icons[field] }}</span>
           <input type="number" step="any" id="{{ field }}" name="{{ field }}" min="{{ minimum }}" max="{{ maximum }}" placeholder="{{ placeholders[field] }}" value="{{ form_values[field] if form_values and form_values[field] is defined else '' }}" required>
+          <button type="button" class="field-mic" data-voice-target="{{ field }}" aria-label="Voice input for {{ label_en }}" title="🎤 {{ label_ta if lang == 'ta' else label_en }}">🎤</button>
         </div>
         <small>{{ t.range }}: {{ minimum }} – {{ maximum }} {{ unit }}</small>
       </div>
@@ -310,7 +347,7 @@
   {% endif %}
 
 
-  <section class="card market-card">
+  <section class="card market-card" id="market-price">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">💰</span>
       <div><h2>{% if lang == 'ta' %}சந்தை விலை பட்டியல் (மதிப்பீடு){% else %}Market Price List (indicative){% endif %}</h2>
@@ -327,7 +364,7 @@
   </section>
 
 
-  <section class="card schemes-card">
+  <section class="card schemes-card" id="govt-schemes">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">🏛️</span>
       <div><h2>{% if lang == 'ta' %}அரசு திட்டங்கள்{% else %}Government Schemes for Farmers{% endif %}</h2>
@@ -628,6 +665,13 @@
   </section>
 </main>
 
+
+<nav class="mobile-quickbar" aria-label="Quick menu">
+  <a href="#crop-form"><span aria-hidden="true">🌱</span>பயிர்</a>
+  <a href="#rain-alert"><span aria-hidden="true">🌧️</span>மழை</a>
+  <a href="#market-price"><span aria-hidden="true">💰</span>விலை</a>
+  <a href="#expense-tracker"><span aria-hidden="true">🧾</span>செலவு</a>
+</nav>
 <footer class="footer">
   <p><strong>{{ t.title }}</strong></p>
   <p>Antony Salmer A · Abijith B · Meedhun S · Vishva V</p>
@@ -748,6 +792,164 @@ document.querySelectorAll('[data-loading-form]').forEach(function(form){
       form.submit();
     },function(){geo.disabled=false;alert('Location permission denied. District select pannunga.');});
   });
+})();
+</script>
+
+<script>
+/*VOICE-PARSER-START*/
+var VOICE_FIELDS=['N','P','K','temperature','humidity','ph','rainfall'];
+var VOICE_KEYWORDS={
+  N:['nitrogen','நைட்ரஜன்','என்','n'],
+  P:['phosphorus','phosphorous','பாஸ்பரஸ்','பாஸ்போரஸ்','பி','p'],
+  K:['potassium','பொட்டாசியம்','பொட்டாஷியம்','கே','k'],
+  temperature:['temperature','temp','வெப்பநிலை','வெப்பம்'],
+  humidity:['humidity','ஈரப்பதம்','ஈரம்'],
+  ph:['ph','p h','பிஎச்','பி எச்','அமிலத்தன்மை'],
+  rainfall:['rainfall','rain','மழையளவு','மழை']
+};
+var VOICE_NUM_WORDS={
+  'zero':0,'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'seven':7,'eight':8,'nine':9,'ten':10,
+  'eleven':11,'twelve':12,'thirteen':13,'fourteen':14,'fifteen':15,'sixteen':16,'seventeen':17,'eighteen':18,'nineteen':19,'twenty':20,'thirty':30,'forty':40,'fifty':50,'sixty':60,'seventy':70,'eighty':80,'ninety':90,'hundred':100,'thousand':1000,
+  'பூஜ்ஜியம்':0,'ஒன்று':1,'ஒண்ணு':1,'இரண்டு':2,'ரெண்டு':2,'மூன்று':3,'மூணு':3,'நான்கு':4,'நாலு':4,'ஐந்து':5,'அஞ்சு':5,'ஆறு':6,'ஏழு':7,'எட்டு':8,'ஒன்பது':9,'பத்து':10,'இருபது':20,'முப்பது':30,'நாற்பது':40,'ஐம்பது':50,'அறுபது':60,'எழுபது':70,'எண்பது':80,'தொண்ணூறு':90,'நூறு':100
+};
+function voiceNormalize(text){
+  var t=(' '+String(text||'').toLowerCase()+' ');
+  var tamilDigits='௦௧௨௩௪௫௬௭௮௯';
+  t=t.replace(/[௦-௯]/g,function(ch){return String(tamilDigits.indexOf(ch));});
+  t=t.replace(/,/g,' ').replace(/\bpoint\b/g,'.').replace(/புள்ளி/g,'.');
+  t=t.replace(/(\d)\s*\.\s*(\d)/g,'$1.$2');
+  return t;
+}
+function voiceNumberFrom(segment){
+  var m=segment.match(/-?\d+(?:\.\d+)?/);
+  if(m) return parseFloat(m[0]);
+  var words=segment.trim().split(/\s+/), total=0, current=0, found=false, decimal=null;
+  for(var i=0;i<words.length;i++){
+    var w=words[i].replace(/[^a-z\u0B80-\u0BFF]/g,'');
+    if(w==='.'||words[i]==='.'){decimal='';continue;}
+    if(Object.prototype.hasOwnProperty.call(VOICE_NUM_WORDS,w)){
+      found=true; var v=VOICE_NUM_WORDS[w];
+      if(decimal!==null){decimal+=String(v);}
+      else if(v===100){current=(current||1)*100;}
+      else if(v===1000){total+=(current||1)*1000;current=0;}
+      else current+=v;
+    }else if(found && decimal===null && current>0){break;}
+  }
+  if(!found) return null;
+  var val=total+current;
+  if(decimal) val=parseFloat(String(val)+'.'+decimal);
+  return val;
+}
+function parseVoiceValues(text){
+  var t=voiceNormalize(text), hits=[];
+  VOICE_FIELDS.forEach(function(field){
+    VOICE_KEYWORDS[field].forEach(function(kw){
+      var needle=kw.length<=2?(' '+kw+' '):kw, pos=0;
+      while(true){
+        var i=t.indexOf(needle,pos); if(i<0) break;
+        hits.push({field:field,start:i,end:i+needle.length}); pos=i+needle.length;
+      }
+    });
+  });
+  hits.sort(function(a,b){return a.start-b.start||b.end-a.end;});
+  var clean=[];
+  hits.forEach(function(h){
+    var last=clean[clean.length-1];
+    if(last && h.start<last.end) return;
+    if(last && last.field===h.field && h.start-last.end<3) return;
+    clean.push(h);
+  });
+  var out={};
+  clean.forEach(function(h,i){
+    var seg=t.slice(h.end, i+1<clean.length?clean[i+1].start:t.length);
+    var v=voiceNumberFrom(seg);
+    if(v!==null && !isNaN(v)) out[h.field]=v;
+  });
+  if(Object.keys(out).length===0){
+    var nums=t.match(/-?\d+(?:\.\d+)?/g)||[];
+    if(nums.length>=7){VOICE_FIELDS.forEach(function(f,i){out[f]=parseFloat(nums[i]);});}
+  }
+  return out;
+}
+if(typeof module!=='undefined'&&module.exports){module.exports={parseVoiceValues:parseVoiceValues,voiceNumberFrom:voiceNumberFrom};}
+/*VOICE-PARSER-END*/
+</script>
+<script>
+(function(){
+  var lang=document.documentElement.lang==='ta'?'ta-IN':'en-IN';
+  var statusEls=[document.getElementById('voice-status'),document.getElementById('form-voice-status')].filter(Boolean);
+  function setStatus(msg){statusEls.forEach(function(el){el.textContent=msg;});}
+  var SAMPLES={
+    rice:{N:90,P:42,K:43,temperature:20.9,humidity:82,ph:6.5,rainfall:203,label:'🌾 Rice (நெல்)'},
+    banana:{N:100,P:82,K:50,temperature:27.4,humidity:80,ph:6.0,rainfall:105,label:'🍌 Banana (வாழை)'},
+    cotton:{N:118,P:46,K:20,temperature:24.0,humidity:80,ph:6.9,rainfall:80,label:'☁️ Cotton (பருத்தி)'},
+    coconut:{N:22,P:17,K:31,temperature:27.4,humidity:95,ph:5.9,rainfall:176,label:'🥥 Coconut (தென்னை)'}
+  };
+  function fillValues(values){
+    var count=0;
+    Object.keys(values).forEach(function(field){
+      var input=document.getElementById(field);
+      if(input){input.value=values[field];input.classList.add('voice-filled');count++;
+        setTimeout(function(){input.classList.remove('voice-filled');},2500);}
+    });
+    return count;
+  }
+  document.querySelectorAll('[data-sample]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var sample=SAMPLES[btn.dataset.sample]; if(!sample) return;
+      fillValues(sample);
+      var form=document.getElementById('crop-form');
+      if(form) form.scrollIntoView({behavior:'smooth',block:'start'});
+      setStatus('✅ '+sample.label+' sample filled. '+(lang==='ta-IN'?'இப்போது பெரிய பச்சை பட்டனை அழுத்துங்கள்.':'Now press the big green Recommend button.'));
+    });
+  });
+  var Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  var activeBtn=null, recognition=null;
+  function stopUi(){
+    document.querySelectorAll('.is-listening').forEach(function(b){b.classList.remove('is-listening');});
+    activeBtn=null;
+  }
+  function startListening(btn,targetField){
+    if(!Recognition){
+      setStatus(lang==='ta-IN'?'⚠️ இந்த browser-இல் குரல் உள்ளீடு இல்லை. Chrome-இல் முயற்சிக்கவும் அல்லது எண்களை தட்டச்சு செய்யவும்.':'⚠️ Voice input is not supported in this browser. Try Chrome, or type the numbers.');
+      return;
+    }
+    if(recognition&&activeBtn===btn){recognition.stop();return;}
+    recognition=new Recognition();
+    recognition.lang=lang; recognition.interimResults=false; recognition.maxAlternatives=1;
+    activeBtn=btn; btn.classList.add('is-listening');
+    setStatus(lang==='ta-IN'?'🎤 கேட்கிறேன்… இப்போது பேசுங்கள்.':'🎤 Listening… speak now.');
+    recognition.onresult=function(event){
+      var transcript=event.results[0][0].transcript||'';
+      var values=parseVoiceValues(transcript), count=0;
+      if(targetField){
+        var v=(values[targetField]!==undefined)?values[targetField]:voiceNumberFrom(voiceNormalize(transcript));
+        if(v!==null&&v!==undefined&&!isNaN(v)){var one={};one[targetField]=v;count=fillValues(one);}
+      }else{
+        count=fillValues(values);
+        if(count>0){var form=document.getElementById('crop-form');if(form)form.scrollIntoView({behavior:'smooth',block:'start'});}
+      }
+      setStatus(count>0?('✅ “'+transcript+'” — '+count+(lang==='ta-IN'?' மதிப்புகள் நிரப்பப்பட்டன. சரிபார்த்து பட்டனை அழுத்துங்கள்.':' value(s) filled. Please check, then press Recommend.'))
+        :('⚠️ “'+transcript+'” — '+(lang==='ta-IN'?'எண் புரியவில்லை. மீண்டும் மெதுவாக சொல்லுங்கள்.':'could not understand the number. Please speak slowly again.')));
+    };
+    recognition.onerror=function(event){
+      setStatus(event.error==='not-allowed'
+        ?(lang==='ta-IN'?'⚠️ Microphone permission கொடுங்கள்.':'⚠️ Please allow microphone permission.')
+        :(lang==='ta-IN'?'⚠️ குரல் கிடைக்கவில்லை. மீண்டும் முயற்சிக்கவும்.':'⚠️ Voice not received. Please try again.'));
+    };
+    recognition.onend=stopUi;
+    try{recognition.start();}catch(e){stopUi();}
+  }
+  ['easy-voice-btn','form-voice-btn'].forEach(function(id){
+    var btn=document.getElementById(id);
+    if(btn) btn.addEventListener('click',function(){startListening(btn,null);});
+  });
+  document.querySelectorAll('[data-voice-target]').forEach(function(btn){
+    btn.addEventListener('click',function(){startListening(btn,btn.dataset.voiceTarget);});
+  });
+  if(!Recognition){
+    document.querySelectorAll('.easy-voice-btn,.field-mic').forEach(function(btn){btn.classList.add('voice-unsupported');});
+  }
 })();
 </script>
 </body>
