@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#14532d">
-<meta name="description" content="Smart Crop AI - AI-Based Crop Recommendation System Using Machine Learning. Soil NPK, weather, fertilizer, market price, rain alert, profit calculator, expense tracker and fertilizer shop locator for Tamil Nadu farmers.">
+<meta name="description" content="Smart Crop AI - AI-Based Crop Recommendation System Using Machine Learning. Soil NPK, weather, fertilizer, market price, rain alert, profit calculator, expense tracker, fertilizer shop locator and crop monitor alerts for Tamil Nadu farmers.">
 <meta name="keywords" content="crop recommendation, Smart Crop AI, Tamil Nadu farmers, NPK, fertilizer, rain alert, profit calculator, expense tracker, fertilizer shop, voice input, Tamil farmer app">
 <meta property="og:title" content="Smart Crop AI - Crop Recommendation System">
 <meta property="og:description" content="AI crop recommendation with soil, weather, fertilizer, market price, rain alert and profit calculator for farmers.">
@@ -79,6 +79,7 @@
       <a class="shortcut-btn" href="#expense-tracker"><span aria-hidden="true">🧾</span><strong>செலவு கணக்கு</strong><small>Expense Tracker</small></a>
       <a class="shortcut-btn" href="#profit-calculator"><span aria-hidden="true">🧮</span><strong>லாப கணக்கு</strong><small>Profit Calculator</small></a>
       <a class="shortcut-btn" href="#shop-locator"><span aria-hidden="true">🏪</span><strong>உரக் கடை</strong><small>Fertilizer Shop</small></a>
+      <a class="shortcut-btn" href="#crop-monitor"><span aria-hidden="true">📅</span><strong>பயிர் கண்காணிப்பு</strong><small>Crop Monitor</small></a>
     </nav>
     <div class="easy-actions">
       <button type="button" class="btn btn-large easy-voice-btn" id="easy-voice-btn">🎤 {% if lang == 'ta' %}பேசி நிரப்புங்கள்{% else %}Speak to Fill{% endif %}</button>
@@ -617,6 +618,73 @@
     {% endif %}
   </section>
 
+  <section class="card monitor-card" id="crop-monitor">
+    <div class="card-head">
+      <span class="card-icon" aria-hidden="true">📅</span>
+      <div><h2>{% if lang == 'ta' %}பயிர் கண்காணிப்பு{% else %}Crop Monitor{% endif %}</h2>
+      <p>{% if lang == 'ta' %}பயிர் + விதைத்த தேதி கொடுங்கள் — தண்ணீர், உரம், பயிர் சோதனை, அறுவடை தேதிகள் தானாக வரும். உங்கள் கணக்கில் மட்டும் தெரியும்.{% else %}Give crop + sowing date — water, fertilizer, crop-check and harvest dates come automatically. Visible only in your account.{% endif %}</p></div>
+    </div>
+    {% if monitor_msg %}<p class="autofill-note">{{ monitor_msg }}</p>{% endif %}
+    {% if monitor_error %}<div class="toast toast-error" role="alert">⚠️ {{ monitor_error }}</div>{% endif %}
+    {% if monitors.today_alerts %}
+    <div class="monitor-today" role="alert">
+      <strong>🔔 {% if lang == 'ta' %}இன்று செய்ய வேண்டியது{% else %}Do today{% endif %}:</strong>
+      {% for a in monitors.today_alerts %}<span class="alert-chip alert-today">{{ a.emoji }} {{ a.crop }} — {{ a.title }}</span>{% endfor %}
+    </div>
+    {% endif %}
+    {% if monitors.soon_alerts %}
+    <div class="monitor-soon">
+      <strong>⏰ {% if lang == 'ta' %}அடுத்த 7 நாட்களில்{% else %}In the next 7 days{% endif %}:</strong>
+      {% for a in monitors.soon_alerts %}<span class="alert-chip alert-soon">{{ a.emoji }} {{ a.crop }} — {{ a.title }} · {{ a.date }} ({{ a.label }})</span>{% endfor %}
+    </div>
+    {% endif %}
+    <form action="/crop-monitor/add" method="post" class="form-grid expense-form" data-loading-form>
+      <input type="hidden" name="lang" value="{{ lang }}">
+      <div class="form-group"><label for="monitor_crop">🌱 {% if lang == 'ta' %}பயிர்{% else %}Crop{% endif %}</label>
+        <select id="monitor_crop" name="monitor_crop">
+          {% for opt in crop_options %}<option value="{{ opt.key }}"{% if opt.key == (monitor_inputs.monitor_crop or 'rice') %} selected{% endif %}>{{ opt.label }}</option>{% endfor %}
+        </select></div>
+      <div class="form-group"><label for="sowing_date">📅 {% if lang == 'ta' %}விதைத்த தேதி{% else %}Sowing date{% endif %}</label>
+        <input type="date" id="sowing_date" name="sowing_date" value="{{ monitor_inputs.sowing_date or today_ist }}" required></div>
+      <div class="form-group"><label for="monitor_note">📝 {% if lang == 'ta' %}நிலம் / குறிப்பு (விருப்பம்){% else %}Field / note (optional){% endif %}</label>
+        <input type="text" id="monitor_note" name="monitor_note" maxlength="100" value="{{ monitor_inputs.monitor_note or '' }}" placeholder="{% if lang == 'ta' %}எ.கா. வடக்கு நிலம் 1 ஏக்கர்{% else %}e.g. North field 1 acre{% endif %}"></div>
+      <button type="submit" class="btn btn-large form-submit" data-loading-text="📅">➕ {% if lang == 'ta' %}பயிரை சேர்{% else %}Add Crop{% endif %}</button>
+    </form>
+    {% if monitors.rows %}
+    <div class="monitor-list">
+      {% for m in monitors.rows %}
+      <article class="monitor-item">
+        <div class="monitor-head">
+          <h3>{{ m.emoji }} {{ m.crop }}{% if m.note %} <small>· {{ m.note }}</small>{% endif %}</h3>
+          <form action="/crop-monitor/{{ m.id }}/delete" method="post" class="delete-form" onsubmit="return confirm('{% if lang == 'ta' %}இந்த பயிர் கண்காணிப்பை நீக்கவா?{% else %}Delete this crop monitor?{% endif %}')">
+            <input type="hidden" name="lang" value="{{ lang }}">
+            <button type="submit" class="delete-btn" aria-label="Delete">🗑️</button></form>
+        </div>
+        <p class="monitor-meta">📅 {% if lang == 'ta' %}விதைத்தது{% else %}Sown{% endif %}: <strong>{{ m.sowing_date }}</strong> ·
+          {% if lang == 'ta' %}வயது{% else %}Age{% endif %}: <strong>{{ m.age_days }} {% if lang == 'ta' %}நாள்{% else %}day(s){% endif %}</strong> ·
+          {% if lang == 'ta' %}மொத்த காலம்{% else %}Duration{% endif %}: <strong>{{ m.duration_days }} {% if lang == 'ta' %}நாள்{% else %}days{% endif %}</strong></p>
+        <div class="monitor-progress" role="progressbar" aria-valuenow="{{ m.progress }}" aria-valuemin="0" aria-valuemax="100"><span style="width:{{ m.progress }}%"></span></div>
+        <p class="monitor-meta">{{ m.progress }}% {% if lang == 'ta' %}முடிந்தது{% else %}complete{% endif %}</p>
+        {% if m.next_alert %}
+        <p class="monitor-next alert-{{ m.next_alert.status }}">🔔 {% if lang == 'ta' %}அடுத்த alert{% else %}Next alert{% endif %}: {{ m.next_alert.emoji }} <strong>{{ m.next_alert.title }}</strong> — {{ m.next_alert.date }} ({{ m.next_alert.label }})</p>
+        {% endif %}
+        <ul class="monitor-alerts">
+          {% for a in m.alerts %}<li class="alert-{{ a.status }}">{{ a.emoji }} <strong>{{ a.title }}</strong>: {{ a.date }} <span>({{ a.label }})</span></li>{% endfor %}
+        </ul>
+        <p class="monitor-fert">🧪 {% if lang == 'ta' %}உர தேதிகள்{% else %}Fertilizer dates{% endif %}:
+          {% for f in m.fertilizers %}<span class="alert-chip alert-{{ f.status }}">{{ f.date }} · {% if lang == 'ta' %}நாள்{% else %}Day{% endif %} {{ f.day }} ({{ f.label }})</span>{% endfor %}
+        </p>
+        <p class="monitor-meta">💧 {% if lang == 'ta' %}தண்ணீர் சோதனை{% else %}Water check{% endif %}: {% if lang == 'ta' %}ஒவ்வொரு{% else %}every{% endif %} {{ m.water_every }} {% if lang == 'ta' %}நாளும்{% else %}days{% endif %} ·
+          🔍 {% if lang == 'ta' %}பயிர் சோதனை{% else %}Crop check{% endif %}: {% if lang == 'ta' %}ஒவ்வொரு{% else %}every{% endif %} {{ m.check_every }} {% if lang == 'ta' %}நாளும்{% else %}days{% endif %}</p>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p>{% if lang == 'ta' %}இன்னும் பயிர் சேர்க்கவில்லை. மேலே பயிர் + விதைத்த தேதி கொடுங்கள்.{% else %}No crop added yet. Give crop + sowing date above.{% endif %}</p>
+    {% endif %}
+    <p class="note-box">⚠️ {% if lang == 'ta' %}இந்த தேதிகள் பொது வழிகாட்டி மதிப்பீடு மட்டுமே. வகை, பருவம், மழை, மண் பரிசோதனை பொறுத்து மாறும். உரம்/மருந்துக்கு வேளாண் அலுவலர் ஆலோசனை கேளுங்கள். Alert இந்த site திறக்கும்போது தெரியும் — SMS/WhatsApp தானாக வராது.{% else %}These dates are general guidance estimates only. They change with variety, season, rain and soil test. Ask your agriculture officer for fertilizer/medicine advice. Alerts show when you open this site — no automatic SMS/WhatsApp.{% endif %}</p>
+  </section>
+
   <section class="card shop-card" id="shop-locator">
     <div class="card-head">
       <span class="card-icon" aria-hidden="true">🏪</span>
@@ -671,6 +739,7 @@
   <a href="#rain-alert"><span aria-hidden="true">🌧️</span>மழை</a>
   <a href="#market-price"><span aria-hidden="true">💰</span>விலை</a>
   <a href="#expense-tracker"><span aria-hidden="true">🧾</span>செலவு</a>
+  <a href="#crop-monitor"><span aria-hidden="true">📅</span>பயிர் நாள்</a>
 </nav>
 <footer class="footer">
   <p><strong>{{ t.title }}</strong></p>
