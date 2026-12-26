@@ -370,3 +370,41 @@ a{color:var(--green-800)}
 .shop-result h3{color:#14532d}
 .shop-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:12px 0}
 .shop-link{text-align:center;text-decoration:none}
+
+/* v19 Farmer Easy: big Tamil shortcuts, voice input, one-tap sample */
+html{scroll-behavior:smooth}
+section.card{scroll-margin-top:92px}
+.easy-home{border:3px solid #16a34a;background:linear-gradient(180deg,#f0fdf4,#ffffff)}
+.shortcut-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}
+.shortcut-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:118px;padding:16px 8px;border-radius:20px;background:#14532d;color:#fff;text-decoration:none;text-align:center;box-shadow:0 6px 16px rgba(20,83,45,.25);transition:transform .15s ease,background .15s ease}
+.shortcut-btn:hover,.shortcut-btn:focus-visible{background:#166534;transform:translateY(-2px);outline:3px solid #86efac;outline-offset:2px}
+.shortcut-btn span{font-size:2.3rem;line-height:1}
+.shortcut-btn strong{font-size:1.18rem;line-height:1.25}
+.shortcut-btn small{font-size:.82rem;opacity:.88}
+.easy-actions{display:flex;flex-wrap:wrap;gap:12px}
+.easy-actions .btn{flex:1 1 240px;min-height:64px;font-size:1.12rem}
+.voice-box{border:2px dashed #16a34a;border-radius:18px;padding:16px;margin:0 0 18px;background:#f0fdf4}
+.voice-box .btn{min-height:60px;font-size:1.1rem;width:100%}
+.voice-box p{margin:10px 0 0;font-size:1rem}
+.voice-status{min-height:1.5em;font-weight:700;color:#14532d}
+.sample-chips{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px;font-weight:700}
+.sample-chip{min-height:52px;padding:10px 18px;border:2px solid #14532d;border-radius:999px;background:#fff;color:#14532d;font-size:1.05rem;font-weight:800;cursor:pointer}
+.sample-chip:hover,.sample-chip:focus-visible{background:#dcfce7;outline:3px solid #86efac;outline-offset:2px}
+.form-grid input{min-height:58px;font-size:1.15rem}
+.field-mic{flex:0 0 auto;width:52px;min-height:52px;border:2px solid #16a34a;border-radius:14px;background:#f0fdf4;font-size:1.3rem;cursor:pointer}
+.field-mic:hover,.field-mic:focus-visible{background:#dcfce7;outline:3px solid #86efac;outline-offset:2px}
+.is-listening{background:#dc2626!important;color:#fff!important;animation:voice-pulse 1s infinite}
+.voice-unsupported{opacity:.55}
+.voice-filled{background:#dcfce7!important;border-color:#16a34a!important;box-shadow:0 0 0 4px rgba(34,197,94,.35)}
+@keyframes voice-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+.mobile-quickbar{display:none}
+@media(max-width:760px){
+  .shortcut-grid{grid-template-columns:repeat(2,1fr);gap:12px}
+  .shortcut-btn{min-height:112px}
+  .shortcut-btn strong{font-size:1.12rem}
+  body{padding-bottom:78px}
+  .mobile-quickbar{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;background:#14532d;box-shadow:0 -4px 18px rgba(0,0,0,.25)}
+  .mobile-quickbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:68px;color:#fff;text-decoration:none;font-weight:800;font-size:1rem}
+  .mobile-quickbar a span{font-size:1.45rem;line-height:1}
+  .mobile-quickbar a:active{background:#166534}
+}
